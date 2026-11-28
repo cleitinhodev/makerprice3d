@@ -33,7 +33,8 @@ def read_document(path):
 
 
 class Library:
-    def __init__(self, path):
+    def __init__(self, path, loader=None):
+        self.loader = loader or Quote.from_document
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path)
         self.db.execute('CREATE TABLE IF NOT EXISTS quotes (id INTEGER PRIMARY KEY, title TEXT, client TEXT, updated TEXT, payload TEXT)')
@@ -57,7 +58,7 @@ class Library:
         row = self.db.execute('SELECT payload FROM quotes WHERE id=?', (identity,)).fetchone()
         if not row:
             raise ValueError('Orçamento não encontrado.')
-        return Quote.from_document(json.loads(row[0]))
+        return self.loader(json.loads(row[0]))
 
     def profiles(self, kind):
         return [(name, json.loads(payload)) for name, payload in self.db.execute(

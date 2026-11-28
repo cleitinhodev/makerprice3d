@@ -1,0 +1,69 @@
+{
+  "material": {
+    "resina": "180",
+    "suporte": "15",
+    "peso": "151",
+    "custo_fixo": "2"
+  },
+  "energia": {
+    "impressao": "1,20",
+    "lixa_retificadora": "0,10",
+    "lavagem_cura": "0,30",
+    "pintura": "0,15"
+  },
+  "desgaste": {
+    "preco_lcd": "600",
+    "vida_util": "2000",
+    "tempo_total": "5",
+    "preco_fep": "60",
+    "durabilidade": "100",
+    "porcentagem_area": "50",
+    "manutencao_fixa_extra": "1"
+  },
+  "acabamento": {
+    "lavagem": {
+      "custo_solvente": "25",
+      "lavagens_por_peca": "20",
+      "litros_usados": "1"
+    },
+    "lixa": {
+      "custo_de_ponta": "8",
+      "vida_util_ponta": "20",
+      "pontas_usadas": "2"
+    },
+    "pintura": {
+      "custo_unidade_tinta": "15",
+      "ml_por_unidade": "60",
+      "uso_de_tinta_medio": "5"
+    }
+  },
+  "logistica": {
+    "embrulho": "3",
+    "descontos": "2",
+    "impostos": "1",
+    "frete": "10"
+  },
+  "mao_de_obra": {
+    "ganho_por_hora": "25",
+    "horas_trabalhadas": "0,5"
+  },
+  "despesas": {
+    "tabela": [
+      [
+        "Luvas",
+        "EPI",
+        "2",
+        "R$ 6.00"
+      ],
+      [
+        "Filtro",
+        "Consumível",
+        "1",
+        "R$ 1.50"
+      ]
+    ]
+  },
+  "lucro": {
+    "estado": 30
+  }
+}

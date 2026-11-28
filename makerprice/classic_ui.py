@@ -1,0 +1,674 @@
+"""Qt port of the original eight-panel calculator and its individual fields."""
+import csv
+from copy import deepcopy
+from datetime import datetime
+from html import escape
+import json
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QStandardPaths, QUrl
+from PySide6.QtGui import QAction, QKeySequence, QPainter, QColor, QTextDocument, QFont, QIcon
+from PySide6.QtPrintSupport import QPrinter
+from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QFrame, QVBoxLayout,
+ QHBoxLayout, QGridLayout, QLineEdit, QSlider, QSpinBox, QScrollArea, QDialog,
+ QDialogButtonBox, QFormLayout, QTableWidget, QTableWidgetItem, QHeaderView,
+ QAbstractItemView, QComboBox, QTextEdit, QFileDialog, QMessageBox, QInputDialog, QMenu)
+from .classic import (ClassicQuote, FIELDS, CATEGORY_COLORS, get, put, calculate,
+                      read_quote, expense_row, expense_value, convert, energy_usage)
+from .storage import Library, write_document
+from .ui import label, button
+from .dashboard import DASH_STYLE
+
+
+def money(value):
+    return 'R$ ' + f'{value:.2f}'.replace('.', ',')
+
+
+class OriginalBar(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.values = []
+        self.setFixedHeight(15)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        total = sum(self.values)
+        painter.fillRect(self.rect(), QColor('#293548'))
+        if total <= 0:
+            return
+        x = 0
+        for value, color in zip(self.values, CATEGORY_COLORS.values()):
+            end = x + value / total * self.width()
+            painter.fillRect(round(x), 0, round(end) - round(x), self.height(), QColor(color))
+            x = end
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, data_dir=None):
+        super().__init__()
+        self.data_dir = Path(data_dir or QStandardPaths.writableLocation(QStandardPaths.AppDataLocation))
+        self.library = Library(self.data_dir / 'original-qt.sqlite3', loader=ClassicQuote.from_document)
+        self.loading = True
+        self.dirty = False
+        self.identity = None
+        self.notes = ''
+        self.fields = {}
+        self.subtotals = {}
+        self.panels = {}
+        self.expenses = []
+        self.children_windows = []
+        self.result = None
+        self.setStyleSheet(DASH_STYLE + '''
+QLineEdit { min-height: 20px; padding: 3px 6px; }
+QLabel#price { font-size: 40px; }
+QSlider::groove:horizontal { height: 6px; background: #384457; border-radius: 3px; }
+QSlider::sub-page:horizontal { background: #ff4c9d; border-radius: 3px; }
+QSlider::handle:horizontal { background: #ff88bd; width: 16px; margin: -5px 0; border-radius: 8px; }
+QMenu { background: #1d2939; padding: 6px; }
+QMenu::item { padding: 8px 16px; }
+QMenu::item:selected { background: #324b60; }
+''')
+        self.setMinimumSize(1120, 680)
+        screen = QApplication.primaryScreen().availableGeometry()
+        self.resize(min(1440, max(1120, screen.width()-40)), min(850, max(680, screen.height()-50)))
+        root = QWidget()
+        root.setObjectName('root')
+        self.setCentralWidget(root)
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(12, 10, 12, 8)
+        outer.setSpacing(8)
+        toolbar = QHBoxLayout()
+        toolbar.addWidget(label('◈  MAKER PRICE 3D', 'heading'))
+        toolbar.addWidget(label('QT · CÁLCULOS ORIGINAIS', 'eyebrow'))
+        toolbar.addStretch()
+        for title, fn in [('Novo', self.new), ('Abrir', self.open_file), ('Biblioteca', self.show_library),
+                          ('Perfis', self.show_profiles)]:
+            toolbar.addWidget(button(title, fn))
+        export = button('Exportar ▾', lambda: None)
+        menu = QMenu(export)
+        for title, fn in [('Proposta PDF', self.export_pdf), ('Custos CSV', self.export_csv), ('Orçamento JSON', self.export_json)]:
+            menu.addAction(title, fn)
+        export.setMenu(menu)
+        toolbar.addWidget(export)
+        tools = button('Ferramentas ▾', lambda: None)
+        menu = QMenu(tools)
+        for title, fn in [('Consumo de energia', self.show_energy), ('Conversor de moedas', self.show_currency),
+                          ('Observações da proposta', self.edit_notes), ('Studio de lotes anterior', self.show_previous),
+                          ('Sobre os cálculos', self.about_calculations)]:
+            menu.addAction(title, fn)
+        tools.setMenu(menu)
+        toolbar.addWidget(tools)
+        toolbar.addWidget(button('Salvar', self.save, True))
+        outer.addLayout(toolbar)
+        identity = QHBoxLayout()
+        self.project_name = QLineEdit()
+        self.client = QLineEdit()
+        for title, widget in [('Projeto', self.project_name), ('Cliente', self.client)]:
+            widget.setMaxLength(300)
+            widget.textChanged.connect(self.changed)
+            identity.addWidget(label(title, 'muted'))
+            identity.addWidget(widget, 1)
+        outer.addLayout(identity)
+        content = QHBoxLayout()
+        content.setSpacing(10)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        costs = QWidget()
+        cost_layout = QHBoxLayout(costs)
+        cost_layout.setContentsMargins(0, 0, 4, 0)
+        cost_layout.setSpacing(10)
+        first, second = QVBoxLayout(), QVBoxLayout()
+        first.setSpacing(9)
+        second.setSpacing(9)
+        cost_layout.addLayout(first, 1)
+        cost_layout.addLayout(second, 1)
+        scroll.setWidget(costs)
+        content.addWidget(scroll, 2)
+        right = QVBoxLayout()
+        right.setSpacing(9)
+        content.addLayout(right, 1)
+        box = self.panel(first, 'Material')
+        self.field_grid(box, 'material', columns=2)
+        box = self.panel(first, 'Energia', 'Gasto em energia')
+        self.field_grid(box, 'energia', columns=2)
+        box.addWidget(button('Calculadora de consumo kWh', self.show_energy))
+        box = self.panel(first, 'Desgaste')
+        box.addWidget(label('LCD', 'muted'))
+        self.field_grid(box, paths=[x[0] for x in FIELDS[8:11]], columns=3)
+        box.addWidget(label('FEP', 'muted'))
+        self.field_grid(box, paths=[x[0] for x in FIELDS[11:14]], columns=3)
+        self.field_grid(box, paths=['desgaste.manutencao_fixa_extra'], columns=1)
+        first.addStretch()
+        self.build_finishing(second)
+        self.build_expenses(second)
+        second.addStretch()
+        top = QWidget()
+        topbox = QVBoxLayout(top)
+        topbox.setContentsMargins(0, 0, 0, 0)
+        topbox.setSpacing(9)
+        box = self.panel(topbox, 'Logística')
+        self.field_grid(box, 'logistica', columns=2)
+        box = self.panel(topbox, 'Mão de obra')
+        self.field_grid(box, 'mao_de_obra', columns=2)
+        topbox.addStretch()
+        topscroll = QScrollArea()
+        topscroll.setWidgetResizable(True)
+        topscroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        topscroll.setWidget(top)
+        right.addWidget(topscroll, 1)
+        self.build_total(right)
+        outer.addLayout(content, 1)
+        self.build_library()
+        for shortcut, fn in [('Ctrl+S', self.save), ('Ctrl+N', self.new), ('Ctrl+O', self.open_file), ('Ctrl+Shift+S', self.export_json)]:
+            action = QAction(self)
+            action.setShortcut(QKeySequence(shortcut))
+            action.triggered.connect(fn)
+            self.addAction(action)
+        self.load_quote(ClassicQuote())
+        self.statusBar().showMessage('Mesmos campos e fórmulas do original · JSON antigo compatível · Ctrl+S salva na biblioteca')
+
+    def panel(self, parent, name, title=None, color=None, subtotal=True):
+        frame = QFrame()
+        frame.setObjectName('originalStage' + str(len(self.panels)))
+        color = color or CATEGORY_COLORS.get(name, '#ff4c9d')
+        frame.setStyleSheet(f'QFrame#{frame.objectName()} {{ background: #171f2b; border: 1px solid {color}; border-top: 3px solid {color}; border-radius: 9px; }}')
+        box = QVBoxLayout(frame)
+        box.setContentsMargins(11, 9, 11, 10)
+        box.setSpacing(6)
+        head = QHBoxLayout()
+        title_label = label(title or name, 'heading')
+        title_label.setStyleSheet(f'color: {color}; font-weight: 700;')
+        head.addWidget(title_label)
+        head.addStretch()
+        if subtotal:
+            value = label('R$ 0,00')
+            value.setStyleSheet(f'color: {color}; font-weight: 700;')
+            head.addWidget(value)
+            self.subtotals[name] = value
+        box.addLayout(head)
+        parent.addWidget(frame)
+        self.panels[name] = frame
+        return box
+
+    def field_grid(self, box, group=None, paths=None, columns=2):
+        selected = [f for f in FIELDS if (paths is not None and f[0] in paths) or (paths is None and f[0].startswith(group+'.'))]
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(4)
+        for i, (path, title, kind) in enumerate(selected):
+            row, col = (i // columns) * 2, i % columns
+            caption = label(title, 'muted', True)
+            caption.setStyleSheet('font-size: 11px;')
+            edit = QLineEdit()
+            edit.setMaxLength(40)
+            edit.setMinimumWidth(45)
+            edit.setPlaceholderText('—')
+            edit.setAlignment(Qt.AlignRight)
+            if kind.startswith('int'):
+                tip = 'Campo inteiro, como no original. Texto vazio/inválido equivale a ' + ('1.' if kind == 'int1' else '0.')
+            elif kind == 'percent':
+                tip = 'Regra original: número dividido por 100. Use ponto para decimais; vazio/inválido equivale a 100%.'
+            else:
+                tip = 'Aceita ponto ou vírgula decimal, sem separador de milhar. Vazio/inválido equivale a zero, como no original.'
+            edit.setToolTip(tip)
+            caption.setToolTip(tip)
+            edit.textChanged.connect(self.changed)
+            self.fields[path] = edit
+            grid.addWidget(caption, row, col)
+            grid.addWidget(edit, row+1, col)
+        for col in range(columns):
+            grid.setColumnStretch(col, 1)
+        box.addLayout(grid)
+
+    def build_finishing(self, parent):
+        box = self.panel(parent, 'Acabamento', color='#c6d0e4', subtotal=False)
+        row = QHBoxLayout()
+        row.setSpacing(7)
+        for key, title in [('lavagem', 'Lavagem'), ('lixa', 'Lixa'), ('pintura', 'Pintura')]:
+            column = QVBoxLayout()
+            title_label = label(title, 'heading')
+            title_label.setStyleSheet(f'color: {CATEGORY_COLORS[title]}; font-weight: 700;')
+            column.addWidget(title_label)
+            self.field_grid(column, 'acabamento.' + key, columns=1)
+            total = label('R$ 0,00')
+            total.setStyleSheet(f'background: {CATEGORY_COLORS[title]}; color: #111821; padding: 7px; border-radius: 5px; font-weight: 700;')
+            column.addWidget(total)
+            self.subtotals[title] = total
+            row.addLayout(column, 1)
+        box.addLayout(row)
+
+    def build_expenses(self, parent):
+        box = self.panel(parent, 'Despesas')
+        self.expense_table = QTableWidget(0, 4)
+        self.expense_table.setHorizontalHeaderLabels(['Nome', 'Tipo', 'Qtd', 'Valor'])
+        self.configure_table(self.expense_table)
+        self.expense_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.expense_table.setMinimumHeight(145)
+        self.expense_table.setMaximumHeight(230)
+        self.expense_table.doubleClicked.connect(lambda: self.edit_expense(True))
+        box.addWidget(self.expense_table)
+        row = QHBoxLayout()
+        for title, fn in [('Adicionar', lambda: self.edit_expense(False)), ('Editar', lambda: self.edit_expense(True)),
+                          ('Excluir', self.delete_expense), ('Limpar', self.clear_expenses)]:
+            row.addWidget(button(title, fn))
+        box.addLayout(row)
+        box.addWidget(label('Valor da linha = quantidade × valor unitário.', 'muted', True))
+
+    def build_total(self, parent):
+        box = self.panel(parent, 'Total', color='#ff4c9d', subtotal=False)
+        self.panels['Total'].setMinimumHeight(320)
+        row = QHBoxLayout()
+        row.addWidget(label('Lucro estimado', 'heading'))
+        row.addStretch()
+        self.markup = QSpinBox()
+        self.markup.setRange(0, 100)
+        self.markup.setSuffix(' %')
+        self.markup.valueChanged.connect(self.change_markup)
+        row.addWidget(self.markup)
+        box.addLayout(row)
+        self.slider = QSlider(Qt.Horizontal)
+        self.slider.setRange(0, 100)
+        self.slider.valueChanged.connect(self.markup.setValue)
+        box.addWidget(self.slider)
+        self.bar = OriginalBar()
+        box.addWidget(self.bar)
+        legend = QGridLayout()
+        legend.setSpacing(2)
+        for i, (name, color) in enumerate(CATEGORY_COLORS.items()):
+            item = label('● ' + ('Trabalho' if name == 'Mão de obra' else name))
+            item.setStyleSheet(f'color: {color}; font-size: 10px;')
+            legend.addWidget(item, i//5, i%5)
+        box.addLayout(legend)
+        grid = QGridLayout()
+        self.total_cost, self.total_profit, self.suggestion = label(''), label(''), label('')
+        for col, (title, widget) in enumerate([('Total gasto', self.total_cost), ('Lucro', self.total_profit), ('Sugestão', self.suggestion)]):
+            grid.addWidget(label(title, 'muted'), 0, col)
+            widget.setStyleSheet('font-size: 17px; font-weight: 700;')
+            grid.addWidget(widget, 1, col)
+        box.addLayout(grid)
+        self.price_label = label('', 'price')
+        self.price_label.setAlignment(Qt.AlignCenter)
+        box.addWidget(self.price_label)
+        self.warning = label('', 'muted', True)
+        self.warning.setStyleSheet('font-size: 10px; color: #d8b179;')
+        box.addWidget(self.warning)
+        box.addWidget(label('Percentual aplicado sobre o custo, como no original.', 'muted', True))
+        box.addWidget(button('Exportar proposta PDF', self.export_pdf, True))
+
+    @staticmethod
+    def configure_table(table):
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        table.verticalHeader().hide()
+        table.setAlternatingRowColors(True)
+        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        table.setSelectionMode(QAbstractItemView.SingleSelection)
+        table.setShowGrid(False)
+
+    def current(self):
+        q = ClassicQuote(title=self.project_name.text(), client=self.client.text(), notes=self.notes)
+        for path, edit in self.fields.items():
+            put(q.data, path, edit.text())
+        q.data['despesas']['tabela'] = deepcopy(self.expenses)
+        q.data['lucro']['estado'] = self.markup.value()
+        return q
+
+    def load_quote(self, quote, identity=None):
+        quote.validate()
+        calculate(quote)
+        self.loading = True
+        self.project_name.setText(quote.title)
+        self.client.setText(quote.client)
+        self.notes = quote.notes
+        for path, widget in self.fields.items():
+            widget.setText(get(quote.data, path))
+        self.expenses = deepcopy(quote.data['despesas']['tabela'])
+        self.refresh_expenses()
+        self.markup.setValue(quote.data['lucro']['estado'])
+        self.slider.setValue(self.markup.value())
+        self.identity = identity
+        self.loading = False
+        self.dirty = False
+        self.update_title()
+        self.recalculate()
+
+    def change_markup(self, value):
+        self.slider.setValue(value)
+        self.changed()
+
+    def changed(self, *args):
+        if self.loading:
+            return
+        self.dirty = True
+        self.update_title()
+        self.recalculate()
+
+    def update_title(self):
+        self.setWindowTitle(('● ' if self.dirty else '') + 'Maker Price 3D — ' + self.project_name.text())
+
+    def recalculate(self):
+        try:
+            self.result = calculate(self.current())
+        except (ValueError, TypeError, OverflowError) as exc:
+            self.result = None
+            self.price_label.setText('—')
+            for widget in [*self.subtotals.values(), self.total_cost, self.total_profit, self.suggestion]:
+                widget.setText('—')
+            self.warning.setText(str(exc))
+            self.bar.values = []
+            self.bar.update()
+            return
+        r = self.result
+        for category, value in r.categories.items():
+            self.subtotals[category].setText(money(value))
+        self.total_cost.setText(money(r.cost))
+        self.total_profit.setText(money(r.profit))
+        self.suggestion.setText(r.suggestion)
+        self.suggestion.setStyleSheet(f'font-size: 15px; font-weight: 700; color: {r.suggestion_color};')
+        self.price_label.setText(money(r.price))
+        self.bar.values = [max(0, value) for value in r.categories.values()] + [r.profit]
+        self.bar.update()
+        self.warning.setText('Limite de R$ 9.999,99 do original atingido.' if r.capped else '')
+
+    def refresh_expenses(self):
+        self.expense_table.setRowCount(len(self.expenses))
+        for row, values in enumerate(self.expenses):
+            for col, text in enumerate(values):
+                self.expense_table.setItem(row, col, QTableWidgetItem(str(text)))
+
+    def set_expense(self, values, index=None):
+        probe = self.current()
+        if index is None:
+            probe.data['despesas']['tabela'].append(values)
+        else:
+            probe.data['despesas']['tabela'][index] = values
+        probe.validate()
+        self.expenses = probe.data['despesas']['tabela']
+        self.refresh_expenses()
+        self.changed()
+
+    def edit_expense(self, editing):
+        index = self.expense_table.currentRow() if editing else None
+        if editing and index < 0:
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle('Editar despesa' if editing else 'Adicionar despesa')
+        form = QFormLayout(dialog)
+        edits = []
+        for title in ('Nome', 'Tipo', 'Quantidade', 'Valor unitário (R$)'):
+            edit = QLineEdit()
+            edit.setMaxLength(200 if len(edits)<2 else 40)
+            form.addRow(title, edit)
+            edits.append(edit)
+        if editing:
+            name, kind, qty, total = self.expenses[index]
+            quantity = int(qty)
+            values = [name, kind, qty, str(expense_value(self.expenses[index])/quantity if quantity else 0)]
+            for widget, value in zip(edits, values): widget.setText(str(value))
+        else:
+            edits[2].setText('1')
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        form.addRow(buttons)
+        def accept():
+            try:
+                values = expense_row(*(edit.text() for edit in edits))
+                self.set_expense(values, index)
+                dialog.accept()
+            except (ValueError, OverflowError) as exc:
+                self.failure(exc)
+        buttons.accepted.connect(accept)
+        buttons.rejected.connect(dialog.reject)
+        dialog.exec()
+
+    def delete_expense(self):
+        row = self.expense_table.currentRow()
+        if row >= 0:
+            del self.expenses[row]
+            self.refresh_expenses()
+            self.changed()
+
+    def clear_expenses(self):
+        if self.expenses and QMessageBox.question(self, 'Limpar despesas', 'Remover todas as despesas deste orçamento?') == QMessageBox.Yes:
+            self.expenses = []
+            self.refresh_expenses()
+            self.changed()
+
+    def failure(self, exc):
+        QMessageBox.warning(self, 'Não foi possível concluir', str(exc))
+
+    def save(self):
+        try:
+            quote = self.current()
+            calculate(quote)
+            self.identity = self.library.save(quote, self.identity)
+            self.dirty = False
+            self.update_title()
+            self.refresh_history()
+            self.statusBar().showMessage('Orçamento salvo na biblioteca.', 5000)
+            return True
+        except Exception as exc:
+            self.failure(exc)
+            return False
+
+    def confirm_replace(self):
+        if not self.dirty: return True
+        answer = QMessageBox.question(self, 'Salvar alterações?', 'Deseja salvar antes de continuar?',
+                                      QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
+        return self.save() if answer == QMessageBox.Save else answer == QMessageBox.Discard
+
+    def new(self):
+        if self.confirm_replace(): self.load_quote(ClassicQuote())
+
+    def import_path(self, path):
+        # Fully parse and calculate before asking to replace or touching any field.
+        quote = read_quote(path)
+        calculate(quote)
+        if self.confirm_replace():
+            self.load_quote(quote)
+            self.dirty = True
+            self.update_title()
+            return True
+        return False
+
+    def open_file(self):
+        path, _ = QFileDialog.getOpenFileName(self, 'Abrir orçamento original ou Qt', '', 'JSON (*.json)')
+        if path:
+            try: self.import_path(path)
+            except Exception as exc: self.failure(exc)
+
+    def export_json(self):
+        try:
+            quote = self.current()
+            calculate(quote)
+            path, _ = QFileDialog.getSaveFileName(self, 'Exportar orçamento compatível com o original', 'orcamento.json', 'JSON (*.json)')
+            if path:
+                write_document(path, quote)
+                self.statusBar().showMessage('JSON exportado. Compatível com os campos do original.', 5000)
+        except Exception as exc: self.failure(exc)
+
+    def build_library(self):
+        self.library_dialog = QDialog(self)
+        self.library_dialog.setWindowTitle('Biblioteca — cálculos originais')
+        self.library_dialog.resize(800, 500)
+        box = QVBoxLayout(self.library_dialog)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText('Buscar projeto ou cliente…')
+        self.search.textChanged.connect(self.refresh_history)
+        box.addWidget(self.search)
+        self.history = QTableWidget(0, 3)
+        self.history.setHorizontalHeaderLabels(['Projeto', 'Cliente', 'Atualização'])
+        self.configure_table(self.history)
+        self.history.doubleClicked.connect(lambda: self.open_history(False))
+        box.addWidget(self.history)
+        row = QHBoxLayout()
+        row.addWidget(button('Abrir', lambda: self.open_history(False), True))
+        row.addWidget(button('Duplicar', lambda: self.open_history(True)))
+        box.addLayout(row)
+
+    def refresh_history(self, *args):
+        self.history_rows = self.library.list(self.search.text())
+        self.history.setRowCount(len(self.history_rows))
+        for row, (_, title, client, date) in enumerate(self.history_rows):
+            for col, text in enumerate((title, client, datetime.fromisoformat(date).astimezone().strftime('%d/%m/%Y %H:%M'))):
+                self.history.setItem(row, col, QTableWidgetItem(text))
+
+    def show_library(self):
+        self.refresh_history()
+        self.library_dialog.show()
+        self.library_dialog.raise_()
+
+    def open_history(self, duplicate=False):
+        row = self.history.currentRow()
+        if row < 0: return
+        try:
+            identity = self.history_rows[row][0]
+            quote = self.library.get(identity)
+            if self.confirm_replace():
+                if duplicate: quote.title += ' — cópia'
+                self.load_quote(quote, None if duplicate else identity)
+                self.dirty = duplicate
+                self.update_title()
+                self.library_dialog.hide()
+        except Exception as exc: self.failure(exc)
+
+    def edit_notes(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle('Observações da proposta')
+        dialog.resize(550, 300)
+        box = QVBoxLayout(dialog)
+        edit = QTextEdit()
+        edit.setPlainText(self.notes)
+        box.addWidget(edit)
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        box.addWidget(buttons)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        if dialog.exec() == QDialog.Accepted:
+            self.notes = edit.toPlainText()
+            self.changed()
+
+    def show_profiles(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle('Perfis de custos')
+        dialog.resize(480, 200)
+        box = QVBoxLayout(dialog)
+        group = QComboBox()
+        group.addItems(['Material', 'Impressora / desgaste', 'Acabamento'])
+        saved = QComboBox()
+        box.addWidget(group)
+        box.addWidget(saved)
+        keys = [('material.resina','material.suporte','material.custo_fixo'),
+                tuple(path for path, _, _ in FIELDS if path.startswith('desgaste.') and not path.endswith('tempo_total')),
+                tuple(path for path, _, _ in FIELDS if path.startswith('acabamento.'))]
+        def refresh():
+            saved.clear()
+            for name, payload in self.library.profiles('original-'+str(group.currentIndex())):
+                saved.addItem(name, payload)
+        group.currentIndexChanged.connect(refresh)
+        def save_profile():
+            name, ok = QInputDialog.getText(dialog, 'Salvar perfil', 'Nome:')
+            if not ok or not name.strip(): return
+            kind = 'original-'+str(group.currentIndex())
+            if any(n == name.strip() for n, _ in self.library.profiles(kind)):
+                if QMessageBox.question(dialog, 'Substituir perfil', 'Já existe um perfil com esse nome. Substituir?') != QMessageBox.Yes: return
+            try:
+                self.current().validate()
+                payload = {key: self.fields[key].text() for key in keys[group.currentIndex()]}
+                self.library.save_profile(kind, name.strip(), payload)
+                refresh()
+            except Exception as exc: self.failure(exc)
+        def apply():
+            payload = saved.currentData()
+            if not payload: return
+            try:
+                quote = self.current()
+                for key in keys[group.currentIndex()]: put(quote.data, key, payload[key])
+                self.load_quote(quote, self.identity)
+                self.dirty = True
+                self.update_title()
+                dialog.accept()
+            except Exception as exc: self.failure(exc)
+        box.addWidget(label('Material preserva o peso da peça; impressora preserva o tempo. Acabamento salva todos os seus campos.', 'muted', True))
+        row = QHBoxLayout()
+        row.addWidget(button('Salvar campos atuais', save_profile))
+        row.addWidget(button('Aplicar perfil', apply, True))
+        box.addLayout(row)
+        refresh()
+        dialog.exec()
+
+    def export_csv(self):
+        try:
+            r = calculate(self.current())
+            path, _ = QFileDialog.getSaveFileName(self, 'Exportar custos', 'custos.csv', 'CSV (*.csv)')
+            if path:
+                with open(path, 'w', encoding='utf-8-sig', newline='') as stream:
+                    writer = csv.writer(stream, delimiter=';')
+                    writer.writerow(['Categoria', 'Valor (R$)'])
+                    for key, value in [*r.categories.items(), ('Total gasto', r.cost), ('Lucro', r.profit), ('Preço final', r.price)]:
+                        writer.writerow([key, f'{value:.2f}'.replace('.', ',')])
+        except Exception as exc: self.failure(exc)
+
+    def write_pdf(self, path):
+        quote = self.current()
+        r = calculate(quote)
+        printer = QPrinter(QPrinter.HighResolution)
+        printer.setOutputFormat(QPrinter.PdfFormat)
+        printer.setOutputFileName(str(path))
+        document = QTextDocument()
+        document.setDefaultFont(QFont('Arial', 11))
+        notes = escape(quote.notes).replace('\n', '<br>')
+        document.setHtml(f'''<style>body {{ color: #203040; }} h1 {{ color: #166d5b; }}</style>
+        <p>MAKER PRICE 3D · PROPOSTA</p><h1>{escape(quote.title) or 'Orçamento'}</h1>
+        <p>Cliente: {escape(quote.client) or 'Não informado'}<br>Data: {datetime.now():%d/%m/%Y}</p>
+        <h2>Total: {money(r.price)}</h2><h3>Observações e condições</h3><p>{notes or 'Condições e prazo a combinar.'}</p>
+        <hr><p>Confirme os detalhes e as condições antes da produção.</p>''')
+        document.print_(printer)
+        if not Path(path).is_file() or Path(path).stat().st_size == 0:
+            raise OSError('Não foi possível gravar o PDF.')
+
+    def export_pdf(self):
+        try:
+            calculate(self.current())
+            path, _ = QFileDialog.getSaveFileName(self, 'Exportar proposta PDF', 'proposta.pdf', 'PDF (*.pdf)')
+            if path: self.write_pdf(path)
+        except Exception as exc: self.failure(exc)
+
+    def show_energy(self):
+        from .classic_tools import EnergyDialog
+        dialog = EnergyDialog(self)
+        dialog.exec()
+
+    def show_currency(self):
+        from .classic_tools import CurrencyDialog
+        try:
+            result = calculate(self.current())
+            dialog = CurrencyDialog(result.price, self)
+            dialog.exec()
+        except Exception as exc: self.failure(exc)
+
+    def show_previous(self):
+        from .dashboard import MainWindow as PreviousWindow
+        window = PreviousWindow(str(self.data_dir))
+        self.children_windows.append(window)
+        window.show()
+
+    def about_calculations(self):
+        QMessageBox.information(self, 'Cálculos originais',
+            'Esta edição conserva as fórmulas e conversões do original:\n\n'
+            '• FEP: área/100 + 0,33.\n• Desconto reduz logística antes do lucro.\n'
+            '• Lucro é acréscimo sobre custo, de 0 a 100%.\n'
+            '• Limite de R$ 9.999,99 preservado e sinalizado.\n'
+            '• Campos inteiros e valores vazios mantêm as regras anteriores.\n\n'
+            'Passe o mouse sobre os campos para ver as regras de entrada. A sugestão Ideal/Baixo é a faixa fixa do original.')
+
+    def closeEvent(self, event):
+        if not self.confirm_replace():
+            event.ignore()
+            return
+        for window in self.children_windows:
+            if window.isVisible() and not window.close():
+                event.ignore()
+                return
+        self.library.close()
+        event.accept()

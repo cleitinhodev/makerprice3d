@@ -1,6 +1,6 @@
 # Maker Price 3D
 
-> **Preview Qt Studio:** esta branch inclui uma nova interface em PySide6, perfis, biblioteca e orçamento por lote. Veja [como baixar o executável Windows e usar a preview](STUDIO.md). A edição clássica continua em `main.py`; a nova edição inicia em `main_qt.py`.
+> **Preview Qt Studio:** esta branch inclui uma nova interface em PySide6, os campos e cálculos originais, perfis, biblioteca e exportação PDF. Veja [como baixar o executável Windows e usar a preview](STUDIO.md). A edição clássica continua em `main.py`; a nova edição inicia em `main_qt.py`.
 
 
 ## Download e Tutorial (PT/EN):
