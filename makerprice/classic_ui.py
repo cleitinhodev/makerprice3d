@@ -12,7 +12,7 @@ from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QFrame, QVBoxLayout,
  QHBoxLayout, QGridLayout, QLineEdit, QSlider, QSpinBox, QScrollArea, QDialog,
  QDialogButtonBox, QFormLayout, QTableWidget, QTableWidgetItem, QHeaderView,
- QAbstractItemView, QComboBox, QTextEdit, QFileDialog, QMessageBox, QInputDialog, QMenu)
+ QAbstractItemView, QComboBox, QTextEdit, QFileDialog, QMessageBox, QInputDialog, QMenu, QSizePolicy)
 from .classic import (ClassicQuote, FIELDS, CATEGORY_COLORS, get, put, calculate,
                       read_quote, expense_row, expense_value, convert, energy_usage)
 from .storage import Library, write_document
@@ -139,10 +139,10 @@ QMenu::item:selected { background: #324b60; }
         box.addWidget(label('FEP', 'muted'))
         self.field_grid(box, paths=[x[0] for x in FIELDS[11:14]], columns=3)
         self.field_grid(box, paths=['desgaste.manutencao_fixa_extra'], columns=1)
-        first.addStretch()
+        first.setStretch(2, 1)
         self.build_finishing(second)
         self.build_expenses(second)
-        second.addStretch()
+        second.setStretch(1, 1)
         top = QWidget()
         topbox = QVBoxLayout(top)
         topbox.setContentsMargins(0, 0, 0, 0)
@@ -151,13 +151,15 @@ QMenu::item:selected { background: #324b60; }
         self.field_grid(box, 'logistica', columns=2)
         box = self.panel(topbox, 'Mão de obra')
         self.field_grid(box, 'mao_de_obra', columns=2)
-        topbox.addStretch()
+        top.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         topscroll = QScrollArea()
         topscroll.setWidgetResizable(True)
         topscroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         topscroll.setWidget(top)
-        right.addWidget(topscroll, 1)
+        topscroll.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        right.addWidget(topscroll)
         self.build_total(right)
+        right.setStretch(1, 1)
         outer.addLayout(content, 1)
         self.build_library()
         for shortcut, fn in [('Ctrl+S', self.save), ('Ctrl+N', self.new), ('Ctrl+O', self.open_file), ('Ctrl+Shift+S', self.export_json)]:
@@ -245,9 +247,8 @@ QMenu::item:selected { background: #324b60; }
         self.configure_table(self.expense_table)
         self.expense_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
         self.expense_table.setMinimumHeight(145)
-        self.expense_table.setMaximumHeight(230)
         self.expense_table.doubleClicked.connect(lambda: self.edit_expense(True))
-        box.addWidget(self.expense_table)
+        box.addWidget(self.expense_table, 1)
         row = QHBoxLayout()
         for title, fn in [('Adicionar', lambda: self.edit_expense(False)), ('Editar', lambda: self.edit_expense(True)),
                           ('Excluir', self.delete_expense), ('Limpar', self.clear_expenses)]:
