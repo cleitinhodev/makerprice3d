@@ -142,7 +142,7 @@ class CompatibilityTests(unittest.TestCase):
             path = Path(folder)/'saved.json'
             write_document(path,q)
             self.assertEqual(read_quote(path),q)
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding='utf-8'))
             data.pop('_studio')
             self.assertEqual(data, q.data)
             lib = Library(Path(folder)/'original.sqlite3', loader=ClassicQuote.from_document)
