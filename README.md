@@ -2,7 +2,7 @@
 
 Calculadora de orçamentos para impressão 3D em **resina**. Reúna o consumo de material, o desgaste da impressora, o acabamento e o seu tempo de trabalho para descobrir quanto a peça custa e definir por quanto vendê-la. O painel recalcula o orçamento conforme você preenche os campos.
 
-**[Baixar a versão 2.0.3 para Windows 64 bits](https://github.com/cleitinhodev/makerprice3d/releases/download/v2.0.3/MakerPrice3D-v2.0.3-Windows-x64.zip)** · [Notas da versão](https://github.com/cleitinhodev/makerprice3d/releases/tag/v2.0.3)
+**[Baixar a versão 2.0.4 para Windows 64 bits](https://github.com/cleitinhodev/makerprice3d/releases/download/v2.0.4/MakerPrice3D-v2.0.4-Windows-x64.zip)** · [Notas da versão](https://github.com/cleitinhodev/makerprice3d/releases/tag/v2.0.4)
 
 Extraia **todo o ZIP** e abra `MakerPrice3D-Studio.exe` na pasta extraída. O pacote inclui o Python e o Qt.
 

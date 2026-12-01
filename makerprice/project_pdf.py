@@ -30,7 +30,7 @@ def table(headers, rows, widths):
         cells = ''.join(f'<td width="{width}%" bgcolor="{background}">{value}</td>'
                         for value, width in zip(row, widths))
         body.append(f'<tr>{cells}</tr>')
-    return (f'<table width="100%" cellspacing="0" cellpadding="4"><thead><tr>{head}</tr></thead>'
+    return (f'<table width="100%" cellspacing="0" cellpadding="3"><thead><tr>{head}</tr></thead>'
             + ''.join(body) + '</table>')
 
 
@@ -53,7 +53,7 @@ def production_table(quote, result):
         return '<p>Nenhum campo de produção preenchido.</p>'
     headings = (('Etapa', 19), ('Campo e unidade', 39), ('Valor informado', 22), ('Subtotal', 20))
     head = ''.join(f'<td width="{width}%" bgcolor="#dcebe8"><b>{name}</b></td>' for name, width in headings)
-    return (f'<table width="100%" cellspacing="0" cellpadding="2"><thead><tr>{head}</tr></thead>'
+    return (f'<table width="100%" cellspacing="0" cellpadding="1"><thead><tr>{head}</tr></thead>'
             + ''.join(groups) + '</table>')
 
 
@@ -90,22 +90,22 @@ def order_html(quote, result, issued):
     formulas = [(title, f'<b>{formula}</b><br>{explanations[title]}')
                 for title, _, formula, _ in SECTIONS if title in explanations]
     appendix = table(('Etapa', 'Fórmula e critério de cálculo'), formulas, (23, 77))
-    return f"""<style>
+    return f"""<html><head><style>
         body {{font-family:Arial,sans-serif; font-size:9pt; color:#203747}}
-        h1 {{font-size:23pt; color:#153e43; margin:0}}
-        h2 {{font-size:12pt; color:#126453; margin-top:13px; margin-bottom:4px}}
+        h1 {{font-size:18pt; color:#153e43; margin:0}}
+        h2 {{font-size:12pt; color:#126453; margin-top:8px; margin-bottom:3px}}
         p {{margin:4px 0}} td {{vertical-align:middle}}
         .small td, .small p {{font-size:8pt}}
-        </style>
+        </style></head><body>
         <h1 align="center">Maker Price 3D</h1>
-        <p align="center" style="color:#43716f; margin-bottom:14px">ORDEM DE PROJETO</p>
+        <p align="center" style="color:#43716f; margin-bottom:8px">ORDEM DE PROJETO</p>
         {identity}
         <h2>Resumo financeiro</h2>{summary}
         <h2>Especificações de produção</h2>{details}
         {expense_table}
         <h2>Observações e condições</h2><p>{notes}</p>
-        <h2 style="page-break-before:always">Memória de cálculo</h2>
-        <div class="small">{appendix}<p>Os valores exibidos têm duas casas decimais. Os subtotais mantêm a precisão interna até a exibição, exceto nas linhas de despesas. No acabamento, um divisor zero é tratado como 1.</p></div>"""
+        <h2>Memória de cálculo</h2>
+        <div class="small">{appendix}<p>Os valores exibidos têm duas casas decimais. Os subtotais mantêm a precisão interna até a exibição, exceto nas linhas de despesas. No acabamento, um divisor zero é tratado como 1.</p></div></body></html>"""
 
 
 def write_project_pdf(path, quote):

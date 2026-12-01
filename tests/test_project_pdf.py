@@ -5,7 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from PySide6.QtCore import QBuffer, QIODevice
+from PySide6.QtCore import QBuffer, QIODevice, QSize
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtWidgets import QApplication
 
@@ -35,6 +36,34 @@ class ProjectPdfTests(unittest.TestCase):
         self.assertIn('Peso da peça (g)', report)
         self.assertNotIn('Resina 1 kg (R$)', report)
         self.assertIn('Não informado', report)
+
+    def test_two_page_order_renders_identically_with_light_and_dark_text_palettes(self):
+        quote = read_quote(Path(__file__).parent / 'fixtures/original_quote.json')
+        quote.notes = 'Projeto de teste.\n' + 'Conferir os detalhes da produção e entrega. ' * 5
+        original_palette = self.app.palette()
+        self.addCleanup(self.app.setPalette, original_palette)
+        with TemporaryDirectory() as folder:
+            previews = []
+            for ink, paper in [('black', 'white'), ('white', '#161616')]:
+                palette = QPalette(original_palette)
+                for role in (QPalette.Text, QPalette.WindowText):
+                    palette.setColor(role, QColor(ink))
+                for role in (QPalette.Base, QPalette.Window):
+                    palette.setColor(role, QColor(paper))
+                self.app.setPalette(palette)
+                path = Path(folder) / 'ordem.pdf'
+                write_project_pdf(path, quote)
+                buffer = QBuffer()
+                buffer.setData(path.read_bytes())
+                buffer.open(QIODevice.ReadOnly)
+                pdf = QPdfDocument()
+                pdf.load(buffer)
+                self.assertEqual(pdf.pageCount(), 2)
+                pages = [pdf.render(i, QSize(595, 842)) for i in range(pdf.pageCount())]
+                self.assertTrue(all(not page.isNull() for page in pages))
+                previews.append(pages)
+                pdf.close()
+            self.assertEqual(previews[0], previews[1])
 
     def test_export_replaces_previous_pdf_with_paged_order(self):
         quote = ClassicQuote()
