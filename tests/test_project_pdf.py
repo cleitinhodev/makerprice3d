@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+from PySide6.QtCore import QBuffer, QIODevice
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtWidgets import QApplication
 
@@ -42,7 +43,14 @@ class ProjectPdfTests(unittest.TestCase):
             write_project_pdf(path, quote)
             quote.data['despesas']['tabela'] = [expense_row(f'Item {i}', 'EPI', 2, 5) for i in range(170)]
             write_project_pdf(path, quote)
-            pdf = QPdfDocument()
-            self.assertEqual(pdf.load(str(path)), QPdfDocument.Error.None_)
-            self.assertGreater(pdf.pageCount(), 2)
-            pdf.close()
+            buffer = QBuffer()
+            buffer.setData(path.read_bytes())
+        buffer.open(QIODevice.ReadOnly)
+        pdf = QPdfDocument()
+        pdf.load(buffer)
+        self.assertEqual(pdf.error(), QPdfDocument.Error.None_)
+        self.assertGreater(pdf.pageCount(), 2)
+        text = ' '.join(pdf.getAllText(page).text() for page in range(pdf.pageCount()))
+        self.assertIn('Item 169', text)
+        self.assertIn('Memória de cálculo', text)
+        pdf.close()

@@ -21,7 +21,7 @@ jobs:
         run: python -m pip install -r requirements-build.txt
       - name: Test calculations, storage and UI
         env:
-          QT_QPA_PLATFORM: offscreen
+          QT_QPA_PLATFORM: windows
         run: python -m unittest discover -s tests -v
       - name: Build portable Windows application
         run: python -m PyInstaller --noconfirm --clean --windowed --onedir --exclude-module makerprice.domain --name MakerPrice3D-Studio --icon assets/favicon.ico --add-data "assets/favicon.ico;assets" --add-data "LICENSE.txt;." main_qt.py
