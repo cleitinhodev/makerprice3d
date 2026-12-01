@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QFrame, QVBox
 from .classic import (ClassicQuote, FIELDS, CATEGORY_COLORS, get, put, calculate,
                       read_quote, expense_row, expense_value, convert, energy_usage)
 from .storage import Library, write_document
+from .guide import FIELD_TIPS
+from .info import AboutDialog, HelpDialog
 from .theme import label, button, DASH_STYLE
 from .display import PriceDisplay, NeonPanel
 from .project_csv import read_project_csv, write_project_csv
@@ -134,7 +136,7 @@ QMenu::item:selected { background: #324b60; }
         menu = QMenu(tools)
         for title, fn in [('Consumo de energia', self.show_energy), ('Conversor de moedas', self.show_currency),
                           ('Observações da proposta', self.edit_notes),
-                          ('Sobre os cálculos', self.about_calculations)]:
+                          ('Ajuda', self.show_help)]:
             menu.addAction(title, fn)
         preferences = menu.addMenu('Configurações')
         for key, title in [('roleta', 'Animar dígitos do total'), ('grafico', 'Animar gráfico de custos'), ('neon', 'Brilho neon das bordas')]:
@@ -144,6 +146,14 @@ QMenu::item:selected { background: #324b60; }
             action.toggled.connect(lambda enabled, k=key: self.set_effect(k, enabled))
         tools.setMenu(menu)
         toolbar.addWidget(tools)
+        about = button('♥', self.show_about)
+        about.setToolTip('Sobre o Maker Price 3D')
+        about.setAccessibleName('Sobre o Maker Price 3D')
+        about.setCursor(Qt.PointingHandCursor)
+        about.setStyleSheet("QPushButton {color:#ff85b7; font-size:17px; padding:3px 9px;} QPushButton:hover {background:#543047;}")
+        toolbar.addWidget(about)
+        self.help_dialog = None
+        self.about_dialog = None
         outer.addLayout(toolbar)
         identity = QHBoxLayout()
         self.project_name = QLineEdit()
@@ -196,7 +206,7 @@ QMenu::item:selected { background: #324b60; }
         right.setStretch(2, 1)
         outer.addLayout(content, 1)
         self.build_library()
-        for shortcut, fn in [('Ctrl+S', self.export_json), ('Ctrl+N', self.new), ('Ctrl+O', self.open_file), ('Ctrl+Shift+S', self.export_json)]:
+        for shortcut, fn in [('F1', self.show_help), ('Ctrl+S', self.export_json), ('Ctrl+N', self.new), ('Ctrl+O', self.open_file), ('Ctrl+Shift+S', self.export_json)]:
             action = QAction(self)
             action.setShortcut(QKeySequence(shortcut))
             action.triggered.connect(fn)
@@ -242,12 +252,7 @@ QMenu::item:selected { background: #324b60; }
             edit.setMinimumWidth(45)
             edit.setPlaceholderText('—')
             edit.setAlignment(Qt.AlignRight)
-            if kind.startswith('int'):
-                tip = 'Campo inteiro, como no original. Texto vazio/inválido equivale a ' + ('1.' if kind == 'int1' else '0.')
-            elif kind == 'percent':
-                tip = 'Regra original: número dividido por 100. Use ponto para decimais; vazio/inválido equivale a 100%.'
-            else:
-                tip = 'Aceita ponto ou vírgula decimal, sem separador de milhar. Vazio/inválido equivale a zero, como no original.'
+            tip = FIELD_TIPS[path]
             edit.setToolTip(tip)
             caption.setToolTip(tip)
             edit.textChanged.connect(self.changed)
@@ -713,14 +718,19 @@ QMenu::item:selected { background: #324b60; }
                 panel.glow = enabled
                 panel.update()
 
-    def about_calculations(self):
-        QMessageBox.information(self, 'Cálculos originais',
-            'Esta edição conserva as fórmulas e conversões do original:\n\n'
-            '• FEP: área/100 + 0,33.\n• Desconto reduz logística antes do lucro.\n'
-            '• Lucro é acréscimo sobre custo, de 0 a 100%.\n'
-            '• Limite de R$ 9.999.999.999,00.\n'
-            '• Campos inteiros e valores vazios mantêm as regras anteriores.\n\n'
-            'Passe o mouse sobre os campos para ver as regras de entrada. A sugestão Ideal/Baixo é a faixa fixa do original.')
+    def show_help(self):
+        if self.help_dialog is None:
+            self.help_dialog = HelpDialog(self)
+        self.help_dialog.show()
+        self.help_dialog.raise_()
+        self.help_dialog.activateWindow()
+
+    def show_about(self):
+        if self.about_dialog is None:
+            self.about_dialog = AboutDialog(self)
+        self.about_dialog.show()
+        self.about_dialog.raise_()
+        self.about_dialog.activateWindow()
 
     def closeEvent(self, event):
         if not self.confirm_replace():

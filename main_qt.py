@@ -11,7 +11,9 @@ def main():
         os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     from PySide6.QtWidgets import QApplication
     from makerprice.classic_ui import MainWindow
+    from PySide6.QtGui import QIcon
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(Path(__file__).resolve().parent / 'assets' / 'favicon.ico')))
     app.setOrganizationName('CleitinhoDEV')
     app.setApplicationName('MakerPrice3D-Studio')
     if smoke:
@@ -20,6 +22,13 @@ def main():
             window.show()
             app.processEvents()
             assert window.result is not None
+            assert not window.windowIcon().pixmap(16, 16).isNull()
+            window.show_about()
+            assert not window.about_dialog.windowIcon().pixmap(88, 88).isNull()
+            window.about_dialog.close()
+            window.show_help()
+            assert 'resina' in window.help_dialog.article.toPlainText().lower()
+            window.help_dialog.close()
             from PySide6.QtCore import QEventLoop, QTimer
             from makerprice.classic_tools import CurrencyDialog
             # Exercise the actual packaged signal and parser without relying on a live service.

@@ -42,7 +42,7 @@ Para gerar EXE, execute no Windows:
 
 ```bash
 python -m pip install -r requirements-build.txt
-python -m PyInstaller --noconfirm --clean --windowed --onedir --name MakerPrice3D-Studio --icon assets/favicon.ico --add-data "LICENSE.txt;." main_qt.py
+python -m PyInstaller --noconfirm --clean --windowed --onedir --name MakerPrice3D-Studio --icon assets/favicon.ico --add-data "assets/favicon.ico;assets" --add-data "LICENSE.txt;." main_qt.py
 ```
 
 Código original: `main.py`. Nova entrada: `main_qt.py`. Fórmulas compatíveis: `makerprice/classic.py`; interface: `classic_ui.py`; ferramentas auxiliares: `classic_tools.py`. GPL v3 ou posterior, conforme a licença do projeto. Qt/PySide6 mantêm suas respectivas licenças.
