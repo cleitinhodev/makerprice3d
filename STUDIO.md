@@ -23,7 +23,7 @@ Também são preservados os valores padrão para campos vazios, as regras para d
 
 Biblioteca local com busca e duplicação, perfis reutilizáveis, observações, proposta PDF, custos CSV, JSON compatível com a edição original, calculadora de energia e conversor de moedas com consulta assíncrona. O conversor consulta exchangerate-api.com somente ao abrir; moedas ausentes no serviço ficam sem cotação.
 
-Em **Exportar**, escolha projeto JSON (Ctrl+S) ou CSV para guardar todos os campos. Use **Importar** (Ctrl+O) para continuar editando. O resumo CSV lista os subtotais e a proposta PDF apresenta o preço ao cliente. A biblioteca local permite guardar e recuperar projetos pelo próprio painel. JSON antigos abrem diretamente; o JSON exportado mantém os campos antigos e acrescenta metadados opcionais `_studio`.
+Em **Exportar**, escolha projeto JSON (Ctrl+S) ou CSV para guardar todos os campos. Use **Importar** (Ctrl+O) para continuar editando. O resumo CSV lista os subtotais e a ordem de projeto em PDF detalha os campos preenchidos, as despesas, o custo, o lucro e o preço final, com uma memória de cálculo ao final. A biblioteca local permite guardar e recuperar projetos pelo próprio painel. JSON antigos abrem diretamente; o JSON exportado mantém os campos antigos e acrescenta metadados opcionais `_studio`.
 
 O banco desta edição é `original-qt.sqlite3` na pasta de dados Qt do aplicativo (AppData no Windows). Faça backup com o programa fechado.
 

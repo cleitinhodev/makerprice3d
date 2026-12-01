@@ -2,20 +2,19 @@
 import csv
 from copy import deepcopy
 from datetime import datetime
-from html import escape
 import json
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QStandardPaths, QUrl
-from PySide6.QtGui import QAction, QKeySequence, QPainter, QColor, QTextDocument, QFont, QIcon
-from PySide6.QtPrintSupport import QPrinter
+from PySide6.QtGui import QAction, QKeySequence, QPainter, QColor, QIcon
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QFrame, QVBoxLayout,
  QHBoxLayout, QGridLayout, QLineEdit, QSlider, QSpinBox, QScrollArea, QDialog,
  QDialogButtonBox, QFormLayout, QTableWidget, QTableWidgetItem, QHeaderView,
  QAbstractItemView, QComboBox, QTextEdit, QFileDialog, QMessageBox, QInputDialog, QMenu, QSizePolicy)
 from .classic import (ClassicQuote, FIELDS, CATEGORY_COLORS, get, put, calculate,
-                      read_quote, expense_row, expense_value, convert, energy_usage)
+                      read_quote, expense_row, expense_value, convert, energy_usage, money)
 from .storage import Library, write_document
+from .project_pdf import write_project_pdf
 from .guide import FIELD_TIPS
 from .info import AboutDialog, HelpDialog
 from .theme import label, button, DASH_STYLE
@@ -23,10 +22,6 @@ from .display import PriceDisplay, NeonPanel
 from .project_csv import read_project_csv, write_project_csv
 from PySide6.QtCore import QSettings, QVariantAnimation, QEasingCurve
 from PySide6.QtGui import QFontDatabase
-
-
-def money(value):
-    return 'R$ ' + f'{value:,.2f}'.translate(str.maketrans(',.', '.,'))
 
 
 class OriginalBar(QWidget):
@@ -128,7 +123,7 @@ QMenu::item:selected { background: #324b60; }
             toolbar.addWidget(button(title, fn))
         export = button('Exportar ▾', lambda: None, True)
         menu = QMenu(export)
-        for title, fn in [('Projeto editável (JSON)', self.export_json), ('Projeto editável (CSV)', self.export_project_csv), ('Resumo de custos (CSV)', self.export_csv), ('Proposta (PDF)', self.export_pdf)]:
+        for title, fn in [('Projeto editável (JSON)', self.export_json), ('Projeto editável (CSV)', self.export_project_csv), ('Resumo de custos (CSV)', self.export_csv), ('Ordem de projeto (PDF)', self.export_pdf)]:
             menu.addAction(title, fn)
         export.setMenu(menu)
         toolbar.addWidget(export)
@@ -335,7 +330,7 @@ QMenu::item:selected { background: #324b60; }
         self.warning.setStyleSheet('font-size: 10px; color: #d8b179;')
         box.addWidget(self.warning)
         self.slider.setToolTip('Percentual de lucro aplicado sobre o custo.')
-        box.addWidget(button('Exportar proposta PDF', self.export_pdf, True))
+        box.addWidget(button('Exportar ordem de projeto PDF', self.export_pdf, True))
 
     @staticmethod
     def configure_table(table):
@@ -670,27 +665,12 @@ QMenu::item:selected { background: #324b60; }
         except Exception as exc: self.failure(exc)
 
     def write_pdf(self, path):
-        quote = self.current()
-        r = calculate(quote)
-        printer = QPrinter(QPrinter.HighResolution)
-        printer.setOutputFormat(QPrinter.PdfFormat)
-        printer.setOutputFileName(str(path))
-        document = QTextDocument()
-        document.setDefaultFont(QFont('Arial', 11))
-        notes = escape(quote.notes).replace('\n', '<br>')
-        document.setHtml(f'''<style>body {{ color: #203040; }} h1 {{ color: #166d5b; }}</style>
-        <p>MAKER PRICE 3D · PROPOSTA</p><h1>{escape(quote.title) or 'Orçamento'}</h1>
-        <p>Cliente: {escape(quote.client) or 'Não informado'}<br>Data: {datetime.now():%d/%m/%Y}</p>
-        <h2>Total: {money(r.price)}</h2><h3>Observações e condições</h3><p>{notes or 'Condições e prazo a combinar.'}</p>
-        <hr><p>Confirme os detalhes e as condições antes da produção.</p>''')
-        document.print_(printer)
-        if not Path(path).is_file() or Path(path).stat().st_size == 0:
-            raise OSError('Não foi possível gravar o PDF.')
+        write_project_pdf(path, self.current())
 
     def export_pdf(self):
         try:
             calculate(self.current())
-            path, _ = QFileDialog.getSaveFileName(self, 'Exportar proposta PDF', 'proposta.pdf', 'PDF (*.pdf)')
+            path, _ = QFileDialog.getSaveFileName(self, 'Exportar ordem de projeto PDF', 'ordem-de-projeto.pdf', 'PDF (*.pdf)')
             if path: self.write_pdf(path)
         except Exception as exc: self.failure(exc)
 

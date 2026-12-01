@@ -2,7 +2,7 @@
 
 Calculadora de orçamentos para impressão 3D em **resina**. Reúna o consumo de material, o desgaste da impressora, o acabamento e o seu tempo de trabalho para descobrir quanto a peça custa e definir por quanto vendê-la. O painel recalcula o orçamento conforme você preenche os campos.
 
-**[Baixar a versão 2.0.2 para Windows 64 bits](https://github.com/cleitinhodev/makerprice3d/releases/download/v2.0.2/MakerPrice3D-v2.0.2-Windows-x64.zip)** · [Notas da versão](https://github.com/cleitinhodev/makerprice3d/releases/tag/v2.0.2)
+**[Baixar a versão 2.0.3 para Windows 64 bits](https://github.com/cleitinhodev/makerprice3d/releases/download/v2.0.3/MakerPrice3D-v2.0.3-Windows-x64.zip)** · [Notas da versão](https://github.com/cleitinhodev/makerprice3d/releases/tag/v2.0.3)
 
 Extraia **todo o ZIP** e abra `MakerPrice3D-Studio.exe` na pasta extraída. O pacote inclui o Python e o Qt.
 
@@ -13,7 +13,7 @@ Extraia **todo o ZIP** e abra `MakerPrice3D-Studio.exe` na pasta extraída. O pa
 1. Em **Novo**, dê um nome ao projeto. Em **Material**, informe o preço de 1 kg de resina e o peso da peça. Se o peso do fatiador já inclui os suportes, use **0%** em Suportes.
 2. Preencha as etapas usadas na produção. Em **Desgaste**, registre o tempo de impressão. Em **Mão de obra**, registre as horas que você trabalhou. Uma peça pode passar cinco horas na impressora e exigir apenas meia hora de trabalho manual.
 3. Ajuste **Lucro estimado**. A barra colorida mostra quanto cada parcela positiva representa no orçamento, incluindo o lucro. Uma parcela negativa, como um desconto líquido na logística, afeta o preço e fica fora da barra.
-4. Use **Exportar → Projeto editável** para guardar os dados em JSON ou CSV. **Importar** reabre esses projetos e aceita JSON da edição original. Para enviar o preço ao cliente, exporte a **proposta PDF**. Para conferir os subtotais em uma planilha, escolha **Resumo de custos (CSV)**.
+4. Use **Exportar → Projeto editável** para guardar os dados em JSON ou CSV. **Importar** reabre esses projetos e aceita JSON da edição original. Em **Exportar → Ordem de projeto (PDF)**, gere um documento A4 com projeto, cliente, campos preenchidos, despesas, custo, lucro e preço final. A última seção explica as fórmulas. [Ver uma ordem de exemplo](docs/exemplos/ordem-de-projeto.pdf). Para conferir os subtotais em uma planilha, escolha **Resumo de custos (CSV)**.
 
 ## Como cada etapa entra no preço
 

@@ -95,6 +95,10 @@ def bounded(value, lower=0):
     return max(lower, min(value, LIMIT))
 
 
+def money(value):
+    return 'R$ ' + f'{value:,.2f}'.translate(str.maketrans(',.', '.,'))
+
+
 def expense_row(name, kind, quantity, unit_value):
     qty = abs(convert(str(quantity), 'int1'))
     value = abs(convert(str(unit_value)))
