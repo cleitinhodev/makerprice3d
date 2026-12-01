@@ -1,2 +1,2 @@
 """Maker Price 3D."""
-__version__ = '2.0.0'
+__version__ = '2.0.1'

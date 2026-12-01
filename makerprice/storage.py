@@ -9,10 +9,14 @@ from datetime import datetime, timezone
 
 def write_document(path, quote):
     data = json.dumps(quote.document(), ensure_ascii=False, indent=2)
+    write_text_atomic(path, data)
+
+
+def write_text_atomic(path, data):
     path = Path(path)
     tmp = None
     try:
-        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', newline='', dir=path.parent,
                                          prefix='.makerprice-', delete=False) as stream:
             tmp = stream.name
             stream.write(data)

@@ -18,7 +18,8 @@ from .classic import (ClassicQuote, FIELDS, CATEGORY_COLORS, get, put, calculate
 from .storage import Library, write_document
 from .theme import label, button, DASH_STYLE
 from .display import PriceDisplay, NeonPanel
-from PySide6.QtCore import QSettings
+from .project_csv import read_project_csv, write_project_csv
+from PySide6.QtCore import QSettings, QVariantAnimation, QEasingCurve
 from PySide6.QtGui import QFontDatabase
 
 
@@ -29,8 +30,40 @@ def money(value):
 class OriginalBar(QWidget):
     def __init__(self):
         super().__init__()
-        self.values = []
+        self.values = [0.] * len(CATEGORY_COLORS)
+        self.target = self.values.copy()
+        self.start = self.values.copy()
+        self.animated = True
+        self.animation = QVariantAnimation(self)
+        self.animation.setDuration(320)
+        self.animation.setStartValue(0.)
+        self.animation.setEndValue(1.)
+        self.animation.setEasingCurve(QEasingCurve.OutCubic)
+        self.animation.valueChanged.connect(self.advance)
         self.setFixedHeight(15)
+
+    def set_animated(self, enabled):
+        self.animated = enabled
+        if not enabled:
+            self.animation.stop()
+            self.advance(1.)
+
+    def set_values(self, amounts):
+        total = sum(amounts)
+        target = [v / total for v in amounts] if total else [0.] * len(CATEGORY_COLORS)
+        if target == self.target:
+            return
+        self.animation.stop()
+        self.start = self.values.copy()
+        self.target = target
+        if self.animated:
+            self.animation.start()
+        else:
+            self.advance(1.)
+
+    def advance(self, fraction):
+        self.values = [a + (b - a) * fraction for a, b in zip(self.start, self.target)] if fraction < 1 else self.target.copy()
+        self.update()
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -40,7 +73,7 @@ class OriginalBar(QWidget):
             return
         x = 0
         for value, color in zip(self.values, CATEGORY_COLORS.values()):
-            end = x + value / total * self.width()
+            end = x + value * self.width()
             painter.fillRect(round(x), 0, round(end) - round(x), self.height(), QColor(color))
             x = end
 
@@ -66,14 +99,14 @@ QLineEdit { min-height: 20px; padding: 3px 6px; }
 QLabel#price { font-size: 40px; }
 QSlider::groove:horizontal { height: 6px; background: #384457; border-radius: 3px; }
 QSlider::sub-page:horizontal { background: #ff4c9d; border-radius: 3px; }
-QSlider::handle:horizontal { background: #ff88bd; width: 16px; margin: -5px 0; border-radius: 8px; }
+QSlider::handle:horizontal { background: qlineargradient(x1:0, y1:1, x2:1, y2:0, stop:0 #b91860, stop:0.5 #f12a88, stop:1 #ff98c8); width: 16px; margin: -5px 0; border-radius: 8px; }
 QMenu { background: #1d2939; padding: 6px; }
 QMenu::item { padding: 8px 16px; }
 QMenu::item:selected { background: #324b60; }
 ''')
         self.setMinimumSize(1120, 680)
         screen = QApplication.primaryScreen().availableGeometry()
-        self.resize(min(1440, max(1120, screen.width()-40)), min(850, max(680, screen.height()-50)))
+        self.resize(min(1440, max(1120, screen.width()-40)), min(800, max(680, screen.height()-50)))
         root = QWidget()
         root.setObjectName('root')
         self.setCentralWidget(root)
@@ -88,12 +121,12 @@ QMenu::item:selected { background: #324b60; }
         self.file_caption = label('Sem título', 'muted')
         self.file_caption.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         toolbar.addWidget(self.file_caption, 1)
-        for title, fn in [('Novo', self.new), ('Abrir', self.open_file), ('Biblioteca', self.show_library),
+        for title, fn in [('Novo', self.new), ('Importar', self.open_file), ('Biblioteca', self.show_library),
                           ('Perfis', self.show_profiles)]:
             toolbar.addWidget(button(title, fn))
-        export = button('Exportar ▾', lambda: None)
+        export = button('Exportar ▾', lambda: None, True)
         menu = QMenu(export)
-        for title, fn in [('Proposta PDF', self.export_pdf), ('Custos CSV', self.export_csv), ('Orçamento JSON', self.export_json)]:
+        for title, fn in [('Projeto editável (JSON)', self.export_json), ('Projeto editável (CSV)', self.export_project_csv), ('Resumo de custos (CSV)', self.export_csv), ('Proposta (PDF)', self.export_pdf)]:
             menu.addAction(title, fn)
         export.setMenu(menu)
         toolbar.addWidget(export)
@@ -104,14 +137,13 @@ QMenu::item:selected { background: #324b60; }
                           ('Sobre os cálculos', self.about_calculations)]:
             menu.addAction(title, fn)
         preferences = menu.addMenu('Configurações')
-        for key, title in [('roleta', 'Animar dígitos do total'), ('neon', 'Brilho neon das bordas')]:
+        for key, title in [('roleta', 'Animar dígitos do total'), ('grafico', 'Animar gráfico de custos'), ('neon', 'Brilho neon das bordas')]:
             action = preferences.addAction(title)
             action.setCheckable(True)
             action.setChecked(self.settings.value(key, True, type=bool))
             action.toggled.connect(lambda enabled, k=key: self.set_effect(k, enabled))
         tools.setMenu(menu)
         toolbar.addWidget(tools)
-        toolbar.addWidget(button('Salvar', self.save, True))
         outer.addLayout(toolbar)
         identity = QHBoxLayout()
         self.project_name = QLineEdit()
@@ -156,32 +188,21 @@ QMenu::item:selected { background: #324b60; }
         self.build_finishing(second)
         self.build_expenses(second)
         second.setStretch(1, 1)
-        top = QWidget()
-        topbox = QVBoxLayout(top)
-        topbox.setContentsMargins(0, 0, 0, 0)
-        topbox.setSpacing(9)
-        box = self.panel(topbox, 'Logística')
+        box = self.panel(right, 'Logística')
         self.field_grid(box, 'logistica', columns=2)
-        box = self.panel(topbox, 'Mão de obra')
+        box = self.panel(right, 'Mão de obra')
         self.field_grid(box, 'mao_de_obra', columns=2)
-        top.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
-        topscroll = QScrollArea()
-        topscroll.setWidgetResizable(True)
-        topscroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        topscroll.setWidget(top)
-        topscroll.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
-        right.addWidget(topscroll)
         self.build_total(right)
-        right.setStretch(1, 1)
+        right.setStretch(2, 1)
         outer.addLayout(content, 1)
         self.build_library()
-        for shortcut, fn in [('Ctrl+S', self.save), ('Ctrl+N', self.new), ('Ctrl+O', self.open_file), ('Ctrl+Shift+S', self.export_json)]:
+        for shortcut, fn in [('Ctrl+S', self.export_json), ('Ctrl+N', self.new), ('Ctrl+O', self.open_file), ('Ctrl+Shift+S', self.export_json)]:
             action = QAction(self)
             action.setShortcut(QKeySequence(shortcut))
             action.triggered.connect(fn)
             self.addAction(action)
         self.load_quote(ClassicQuote())
-        self.statusBar().showMessage('Mesmos campos e fórmulas do original · JSON antigo compatível · Ctrl+S salva na biblioteca')
+        self.statusBar().showMessage('Ctrl+S exporta o projeto · Ctrl+O importa JSON ou CSV')
 
     def panel(self, parent, name, title=None, color=None, subtotal=True):
         color = color or CATEGORY_COLORS.get(name, '#ff4c9d')
@@ -272,7 +293,6 @@ QMenu::item:selected { background: #324b60; }
 
     def build_total(self, parent):
         box = self.panel(parent, 'Total', color='#ff4c9d', subtotal=False)
-        self.panels['Total'].setMinimumHeight(320)
         row = QHBoxLayout()
         row.addWidget(label('Lucro estimado', 'heading'))
         row.addStretch()
@@ -287,6 +307,7 @@ QMenu::item:selected { background: #324b60; }
         self.slider.valueChanged.connect(self.markup.setValue)
         box.addWidget(self.slider)
         self.bar = OriginalBar()
+        self.bar.set_animated(self.settings.value('grafico', True, type=bool))
         box.addWidget(self.bar)
         legend = QGridLayout()
         legend.setSpacing(2)
@@ -304,11 +325,11 @@ QMenu::item:selected { background: #324b60; }
         box.addLayout(grid)
         self.price_label = PriceDisplay()
         self.price_label.set_animated(self.settings.value('roleta', True, type=bool))
-        box.addWidget(self.price_label)
+        box.addWidget(self.price_label, 1)
         self.warning = label('', 'muted', True)
         self.warning.setStyleSheet('font-size: 10px; color: #d8b179;')
         box.addWidget(self.warning)
-        box.addWidget(label('Percentual aplicado sobre o custo, como no original.', 'muted', True))
+        self.slider.setToolTip('Percentual de lucro aplicado sobre o custo.')
         box.addWidget(button('Exportar proposta PDF', self.export_pdf, True))
 
     @staticmethod
@@ -375,8 +396,8 @@ QMenu::item:selected { background: #324b60; }
             for widget in [*self.subtotals.values(), self.total_cost, self.total_profit, self.suggestion]:
                 widget.setText('—')
             self.warning.setText(str(exc))
-            self.bar.values = []
-            self.bar.update()
+            self.warning.show()
+            self.bar.set_values([])
             return
         r = self.result
         for category, value in r.categories.items():
@@ -386,9 +407,9 @@ QMenu::item:selected { background: #324b60; }
         self.suggestion.setText(r.suggestion)
         self.suggestion.setStyleSheet(f'font-size: 15px; font-weight: 700; color: {r.suggestion_color};')
         self.price_label.setText(money(r.price))
-        self.bar.values = [max(0, value) for value in r.categories.values()] + [r.profit]
-        self.bar.update()
+        self.bar.set_values([max(0, value) for value in r.categories.values()] + [r.profit])
         self.warning.setText('Limite de R$ 9.999.999.999,00 atingido.' if r.capped else '')
+        self.warning.setVisible(r.capped)
 
     def refresh_expenses(self):
         self.expense_table.setRowCount(len(self.expenses))
@@ -472,41 +493,53 @@ QMenu::item:selected { background: #324b60; }
 
     def confirm_replace(self):
         if not self.dirty: return True
-        answer = QMessageBox.question(self, 'Salvar alterações?', 'Deseja salvar antes de continuar?',
+        answer = QMessageBox.question(self, 'Salvar alterações?', 'Deseja exportar o projeto em JSON antes de continuar?',
                                       QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
-        return self.save() if answer == QMessageBox.Save else answer == QMessageBox.Discard
+        return self.export_json() if answer == QMessageBox.Save else answer == QMessageBox.Discard
 
     def new(self):
         if self.confirm_replace(): self.load_quote(ClassicQuote())
 
     def import_path(self, path):
         # Fully parse and calculate before asking to replace or touching any field.
-        quote = read_quote(path)
+        quote = read_project_csv(path) if Path(path).suffix.lower() == '.csv' else read_quote(path)
         calculate(quote)
         if self.confirm_replace():
             self.load_quote(quote, filename=Path(path).name)
-            self.dirty = True
+            self.dirty = False
             self.update_title()
             return True
         return False
 
     def open_file(self):
-        path, _ = QFileDialog.getOpenFileName(self, 'Abrir orçamento original ou Qt', '', 'JSON (*.json)')
+        path, _ = QFileDialog.getOpenFileName(self, 'Importar projeto', '', 'Projetos (*.json *.csv);;JSON (*.json);;CSV de projeto (*.csv)')
         if path:
             try: self.import_path(path)
             except Exception as exc: self.failure(exc)
 
     def export_json(self):
+        return self.export_project('json', write_document)
+
+    def export_project_csv(self):
+        return self.export_project('csv', write_project_csv)
+
+    def export_project(self, extension, writer):
         try:
             quote = self.current()
             calculate(quote)
-            path, _ = QFileDialog.getSaveFileName(self, 'Exportar orçamento compatível com o original', 'orcamento.json', 'JSON (*.json)')
-            if path:
-                write_document(path, quote)
-                self.filename = Path(path).name
-                self.update_title()
-                self.statusBar().showMessage('JSON exportado. Compatível com os campos do original.', 5000)
-        except Exception as exc: self.failure(exc)
+            name = (Path(self.filename).stem if self.filename else 'orcamento') + '.' + extension
+            path, _ = QFileDialog.getSaveFileName(self, 'Exportar projeto', name, f'{extension.upper()} (*.{extension})')
+            if not path:
+                return False
+            writer(path, quote)
+            self.filename = Path(path).name
+            self.dirty = False
+            self.update_title()
+            self.statusBar().showMessage(f'Projeto exportado em {self.filename}', 5000)
+            return True
+        except Exception as exc:
+            self.failure(exc)
+            return False
 
     def build_library(self):
         self.library_dialog = QDialog(self)
@@ -525,6 +558,7 @@ QMenu::item:selected { background: #324b60; }
         row = QHBoxLayout()
         row.addWidget(button('Abrir', lambda: self.open_history(False), True))
         row.addWidget(button('Duplicar', lambda: self.open_history(True)))
+        row.addWidget(button('Guardar projeto atual', self.save))
         box.addLayout(row)
 
     def refresh_history(self, *args):
@@ -672,6 +706,8 @@ QMenu::item:selected { background: #324b60; }
         self.settings.setValue(key, enabled)
         if key == 'roleta':
             self.price_label.set_animated(enabled)
+        elif key == 'grafico':
+            self.bar.set_animated(enabled)
         else:
             for panel in self.panels.values():
                 panel.glow = enabled

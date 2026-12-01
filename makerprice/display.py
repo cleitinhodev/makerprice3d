@@ -24,7 +24,7 @@ class PriceDisplay(QWidget):
         self.animation.valueChanged.connect(self.advance)
 
     def sizeHint(self):
-        return QSize(200, 65)
+        return QSize(200, 94)
 
     def text(self):
         return self.target
@@ -55,10 +55,10 @@ class PriceDisplay(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setPen(QColor('#ff89ba'))
+        painter.setPen(QColor('#ffffff'))
         font = QFont(self.face)
         font.setBold(True)
-        for px in range(min(48, self.height()), 5, -1):
+        for px in range(min(88, self.height()), 5, -1):
             font.setPixelSize(px)
             metrics = QFontMetricsF(font)
             digit = max(metrics.horizontalAdvance(str(n)) for n in range(10))

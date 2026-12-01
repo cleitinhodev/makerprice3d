@@ -23,11 +23,11 @@ Também são preservados os valores padrão para campos vazios, as regras para d
 
 Biblioteca local com busca e duplicação, perfis reutilizáveis, observações, proposta PDF, custos CSV, JSON compatível com a edição original, calculadora de energia e conversor de moedas com consulta assíncrona. O conversor consulta exchangerate-api.com somente ao abrir; moedas ausentes no serviço ficam sem cotação.
 
-`Salvar` (Ctrl+S) salva na biblioteca. `Exportar → Orçamento JSON` cria um arquivo externo. JSON antigos abrem diretamente; o JSON exportado mantém os campos antigos e acrescenta metadados opcionais `_studio`.
+Em **Exportar**, escolha projeto JSON (Ctrl+S) ou CSV para guardar todos os campos. Use **Importar** (Ctrl+O) para continuar editando. O resumo CSV lista os subtotais e a proposta PDF apresenta o preço ao cliente. A biblioteca local permite guardar e recuperar projetos pelo próprio painel. JSON antigos abrem diretamente; o JSON exportado mantém os campos antigos e acrescenta metadados opcionais `_studio`.
 
 O banco desta edição é `original-qt.sqlite3` na pasta de dados Qt do aplicativo (AppData no Windows). Faça backup com o programa fechado.
 
-Em **Ferramentas → Configurações**, você pode desligar a animação dos dígitos e o brilho das bordas. O conversor permite cadastrar moedas com uma taxa manual em unidades por real.
+Em **Ferramentas → Configurações**, você pode desligar a animação dos dígitos, a transição do gráfico e o brilho das bordas. O conversor permite cadastrar moedas com uma taxa manual em unidades por real.
 
 ## Executar e testar
 
