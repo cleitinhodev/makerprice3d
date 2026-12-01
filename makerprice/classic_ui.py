@@ -16,12 +16,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QFrame, QVBox
 from .classic import (ClassicQuote, FIELDS, CATEGORY_COLORS, get, put, calculate,
                       read_quote, expense_row, expense_value, convert, energy_usage)
 from .storage import Library, write_document
-from .ui import label, button
-from .dashboard import DASH_STYLE
+from .theme import label, button, DASH_STYLE
+from .display import PriceDisplay, NeonPanel
+from PySide6.QtCore import QSettings
+from PySide6.QtGui import QFontDatabase
 
 
 def money(value):
-    return 'R$ ' + f'{value:.2f}'.replace('.', ',')
+    return 'R$ ' + f'{value:,.2f}'.translate(str.maketrans(',.', '.,'))
 
 
 class OriginalBar(QWidget):
@@ -56,7 +58,8 @@ class MainWindow(QMainWindow):
         self.subtotals = {}
         self.panels = {}
         self.expenses = []
-        self.children_windows = []
+        self.settings = QSettings(str(self.data_dir / 'preferencias.ini'), QSettings.IniFormat)
+        self.filename = ''
         self.result = None
         self.setStyleSheet(DASH_STYLE + '''
 QLineEdit { min-height: 20px; padding: 3px 6px; }
@@ -78,9 +81,13 @@ QMenu::item:selected { background: #324b60; }
         outer.setContentsMargins(12, 10, 12, 8)
         outer.setSpacing(8)
         toolbar = QHBoxLayout()
-        toolbar.addWidget(label('◈  MAKER PRICE 3D', 'heading'))
-        toolbar.addWidget(label('QT · CÁLCULOS ORIGINAIS', 'eyebrow'))
-        toolbar.addStretch()
+        brand = label('Maker Price 3D', 'heading')
+        if 'Agency FB' in QFontDatabase.families():
+            brand.setStyleSheet("font-family: 'Agency FB'; font-size: 22px; font-weight: bold")
+        toolbar.addWidget(brand)
+        self.file_caption = label('Sem título', 'muted')
+        self.file_caption.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        toolbar.addWidget(self.file_caption, 1)
         for title, fn in [('Novo', self.new), ('Abrir', self.open_file), ('Biblioteca', self.show_library),
                           ('Perfis', self.show_profiles)]:
             toolbar.addWidget(button(title, fn))
@@ -93,9 +100,15 @@ QMenu::item:selected { background: #324b60; }
         tools = button('Ferramentas ▾', lambda: None)
         menu = QMenu(tools)
         for title, fn in [('Consumo de energia', self.show_energy), ('Conversor de moedas', self.show_currency),
-                          ('Observações da proposta', self.edit_notes), ('Studio de lotes anterior', self.show_previous),
+                          ('Observações da proposta', self.edit_notes),
                           ('Sobre os cálculos', self.about_calculations)]:
             menu.addAction(title, fn)
+        preferences = menu.addMenu('Configurações')
+        for key, title in [('roleta', 'Animar dígitos do total'), ('neon', 'Brilho neon das bordas')]:
+            action = preferences.addAction(title)
+            action.setCheckable(True)
+            action.setChecked(self.settings.value(key, True, type=bool))
+            action.toggled.connect(lambda enabled, k=key: self.set_effect(k, enabled))
         tools.setMenu(menu)
         toolbar.addWidget(tools)
         toolbar.addWidget(button('Salvar', self.save, True))
@@ -171,9 +184,10 @@ QMenu::item:selected { background: #324b60; }
         self.statusBar().showMessage('Mesmos campos e fórmulas do original · JSON antigo compatível · Ctrl+S salva na biblioteca')
 
     def panel(self, parent, name, title=None, color=None, subtotal=True):
-        frame = QFrame()
-        frame.setObjectName('originalStage' + str(len(self.panels)))
         color = color or CATEGORY_COLORS.get(name, '#ff4c9d')
+        frame = NeonPanel(color)
+        frame.glow = self.settings.value('neon', True, type=bool)
+        frame.setObjectName('originalStage' + str(len(self.panels)))
         frame.setStyleSheet(f'QFrame#{frame.objectName()} {{ background: #171f2b; border: 1px solid {color}; border-top: 3px solid {color}; border-radius: 9px; }}')
         box = QVBoxLayout(frame)
         box.setContentsMargins(11, 9, 11, 10)
@@ -288,8 +302,8 @@ QMenu::item:selected { background: #324b60; }
             widget.setStyleSheet('font-size: 17px; font-weight: 700;')
             grid.addWidget(widget, 1, col)
         box.addLayout(grid)
-        self.price_label = label('', 'price')
-        self.price_label.setAlignment(Qt.AlignCenter)
+        self.price_label = PriceDisplay()
+        self.price_label.set_animated(self.settings.value('roleta', True, type=bool))
         box.addWidget(self.price_label)
         self.warning = label('', 'muted', True)
         self.warning.setStyleSheet('font-size: 10px; color: #d8b179;')
@@ -315,10 +329,11 @@ QMenu::item:selected { background: #324b60; }
         q.data['lucro']['estado'] = self.markup.value()
         return q
 
-    def load_quote(self, quote, identity=None):
+    def load_quote(self, quote, identity=None, filename=''):
         quote.validate()
         calculate(quote)
         self.loading = True
+        self.filename = filename
         self.project_name.setText(quote.title)
         self.client.setText(quote.client)
         self.notes = quote.notes
@@ -346,6 +361,9 @@ QMenu::item:selected { background: #324b60; }
         self.recalculate()
 
     def update_title(self):
+        caption = self.filename or self.project_name.text().strip() or "Sem título"
+        self.file_caption.setText(caption)
+        self.file_caption.setToolTip(caption)
         self.setWindowTitle(('● ' if self.dirty else '') + 'Maker Price 3D — ' + self.project_name.text())
 
     def recalculate(self):
@@ -370,7 +388,7 @@ QMenu::item:selected { background: #324b60; }
         self.price_label.setText(money(r.price))
         self.bar.values = [max(0, value) for value in r.categories.values()] + [r.profit]
         self.bar.update()
-        self.warning.setText('Limite de R$ 9.999,99 do original atingido.' if r.capped else '')
+        self.warning.setText('Limite de R$ 9.999.999.999,00 atingido.' if r.capped else '')
 
     def refresh_expenses(self):
         self.expense_table.setRowCount(len(self.expenses))
@@ -466,7 +484,7 @@ QMenu::item:selected { background: #324b60; }
         quote = read_quote(path)
         calculate(quote)
         if self.confirm_replace():
-            self.load_quote(quote)
+            self.load_quote(quote, filename=Path(path).name)
             self.dirty = True
             self.update_title()
             return True
@@ -485,6 +503,8 @@ QMenu::item:selected { background: #324b60; }
             path, _ = QFileDialog.getSaveFileName(self, 'Exportar orçamento compatível com o original', 'orcamento.json', 'JSON (*.json)')
             if path:
                 write_document(path, quote)
+                self.filename = Path(path).name
+                self.update_title()
                 self.statusBar().showMessage('JSON exportado. Compatível com os campos do original.', 5000)
         except Exception as exc: self.failure(exc)
 
@@ -585,7 +605,7 @@ QMenu::item:selected { background: #324b60; }
             try:
                 quote = self.current()
                 for key in keys[group.currentIndex()]: put(quote.data, key, payload[key])
-                self.load_quote(quote, self.identity)
+                self.load_quote(quote, self.identity, self.filename)
                 self.dirty = True
                 self.update_title()
                 dialog.accept()
@@ -607,7 +627,7 @@ QMenu::item:selected { background: #324b60; }
                     writer = csv.writer(stream, delimiter=';')
                     writer.writerow(['Categoria', 'Valor (R$)'])
                     for key, value in [*r.categories.items(), ('Total gasto', r.cost), ('Lucro', r.profit), ('Preço final', r.price)]:
-                        writer.writerow([key, f'{value:.2f}'.replace('.', ',')])
+                        writer.writerow([key, f'{value:,.2f}'.translate(str.maketrans(',.', '.,'))])
         except Exception as exc: self.failure(exc)
 
     def write_pdf(self, path):
@@ -648,18 +668,21 @@ QMenu::item:selected { background: #324b60; }
             dialog.exec()
         except Exception as exc: self.failure(exc)
 
-    def show_previous(self):
-        from .dashboard import MainWindow as PreviousWindow
-        window = PreviousWindow(str(self.data_dir))
-        self.children_windows.append(window)
-        window.show()
+    def set_effect(self, key, enabled):
+        self.settings.setValue(key, enabled)
+        if key == 'roleta':
+            self.price_label.set_animated(enabled)
+        else:
+            for panel in self.panels.values():
+                panel.glow = enabled
+                panel.update()
 
     def about_calculations(self):
         QMessageBox.information(self, 'Cálculos originais',
             'Esta edição conserva as fórmulas e conversões do original:\n\n'
             '• FEP: área/100 + 0,33.\n• Desconto reduz logística antes do lucro.\n'
             '• Lucro é acréscimo sobre custo, de 0 a 100%.\n'
-            '• Limite de R$ 9.999,99 preservado e sinalizado.\n'
+            '• Limite de R$ 9.999.999.999,00.\n'
             '• Campos inteiros e valores vazios mantêm as regras anteriores.\n\n'
             'Passe o mouse sobre os campos para ver as regras de entrada. A sugestão Ideal/Baixo é a faixa fixa do original.')
 
@@ -667,9 +690,5 @@ QMenu::item:selected { background: #324b60; }
         if not self.confirm_replace():
             event.ignore()
             return
-        for window in self.children_windows:
-            if window.isVisible() and not window.close():
-                event.ignore()
-                return
         self.library.close()
         event.accept()

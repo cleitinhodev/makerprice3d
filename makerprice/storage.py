@@ -5,7 +5,6 @@ from pathlib import Path
 import sqlite3
 import tempfile
 from datetime import datetime, timezone
-from .domain import Quote
 
 
 def write_document(path, quote):
@@ -26,6 +25,7 @@ def write_document(path, quote):
 
 
 def read_document(path):
+    from .domain import Quote
     if Path(path).stat().st_size > 2_000_000:
         raise ValueError('O arquivo é muito grande para um orçamento.')
     with open(path, encoding='utf-8') as stream:
@@ -34,7 +34,10 @@ def read_document(path):
 
 class Library:
     def __init__(self, path, loader=None):
-        self.loader = loader or Quote.from_document
+        if loader is None:
+            from .domain import Quote
+            loader = Quote.from_document
+        self.loader = loader
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path)
         self.db.execute('CREATE TABLE IF NOT EXISTS quotes (id INTEGER PRIMARY KEY, title TEXT, client TEXT, updated TEXT, payload TEXT)')

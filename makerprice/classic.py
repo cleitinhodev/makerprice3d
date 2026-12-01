@@ -10,7 +10,7 @@ import json
 import math
 from pathlib import Path
 
-LIMIT = 9999.99
+LIMIT = 9_999_999_999.00
 # path, visible label, original conversion rule
 FIELDS = [
  ('material.resina', 'Resina 1 kg (R$)', 'float'),
@@ -167,7 +167,7 @@ class ClassicQuote:
         if not isinstance(raw, dict):
             raise ValueError('Arquivo de orçamento inválido.')
         if raw.get('schema_version') == 2:
-            raise ValueError('Este arquivo usa as fórmulas da preview de lotes. Abra-o em Ferramentas → Studio de lotes anterior.')
+            raise ValueError('Este arquivo usa as fórmulas da preview de lotes. Use a preview de lotes para abrir esse formato.')
         data = deepcopy(raw)
         meta = data.pop('_studio', {})
         if not isinstance(meta, dict) or (meta and meta.get('version') != 3):

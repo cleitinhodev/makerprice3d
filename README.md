@@ -1,11 +1,8 @@
 # Maker Price 3D
 
-> **Preview Qt Studio:** esta branch inclui uma nova interface em PySide6, os campos e cálculos originais, perfis, biblioteca e exportação PDF. Veja [como baixar o executável Windows e usar a preview](STUDIO.md). A edição clássica continua em `main.py`; a nova edição inicia em `main_qt.py`.
+**[Baixar Maker Price 3D para Windows](https://github.com/cleitinhodev/makerprice3d/releases/latest)**
 
-
-## Download e Tutorial (PT/EN):
-
-[Maker Price 3D (Windows 10/11)](https://www.bugzinho.com/makerprice3d)
+Extraia todo o ZIP e abra `MakerPrice3D-Studio.exe`. Encontre as instruções da edição Qt no [guia de uso](STUDIO.md). O código da primeira edição está na [branch legado](https://github.com/cleitinhodev/makerprice3d/tree/legado).
 
 ## Apresentação
 

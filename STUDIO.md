@@ -1,6 +1,6 @@
 # Maker Price 3D — Qt com cálculos originais
 
-Esta preview preserva os 30 campos numéricos, a tabela de despesas, o controle de lucro e as fórmulas da edição Tkinter. A disposição mantém Material/Energia/Desgaste à esquerda, Acabamento/Despesas no centro e Logística/Mão de obra/Total à direita, com cores por etapa.
+Esta edição preserva os 30 campos numéricos, a tabela de despesas, o controle de lucro e as fórmulas da edição Tkinter. A disposição mantém Material/Energia/Desgaste à esquerda, Acabamento/Despesas no centro e Logística/Mão de obra/Total à direita, com cores por etapa.
 
 ## Windows
 
@@ -17,7 +17,7 @@ Extraia todo o ZIP e abra `MakerPrice3D-Studio.exe`. Mantenha a pasta `_internal
 - Mão de obra: ganho por hora e horas trabalhadas.
 - Lucro: acréscimo de 0 a 100% sobre o custo, com as mesmas sugestões.
 
-Também são preservados os valores padrão para campos vazios, as regras para divisão por zero, o fator de 0,33 no desgaste do FEP e os limites de R$ 9.999,99. Um aviso aparece quando o limite é atingido. Os testes comparam as fórmulas Qt diretamente com funções do código original, incluindo 200 cenários variados. Valores não finitos e arquivos inválidos são rejeitados.
+Também são preservados os valores padrão para campos vazios, as regras para divisão por zero, o fator de 0,33 no desgaste do FEP. O novo teto é R$ 9.999.999.999,00. Um aviso aparece quando o limite é atingido. Os testes comparam as fórmulas Qt diretamente com funções do código original, incluindo 200 cenários variados. Valores não finitos e arquivos inválidos são rejeitados.
 
 ## Funcionalidades adicionais
 
@@ -25,7 +25,9 @@ Biblioteca local com busca e duplicação, perfis reutilizáveis, observações,
 
 `Salvar` (Ctrl+S) salva na biblioteca. `Exportar → Orçamento JSON` cria um arquivo externo. JSON antigos abrem diretamente; o JSON exportado mantém os campos antigos e acrescenta metadados opcionais `_studio`.
 
-O banco desta edição é `original-qt.sqlite3` na pasta de dados Qt do aplicativo (AppData no Windows). Faça backup com o programa fechado. Os orçamentos da preview de lotes v2 continuam no banco separado `studio.sqlite3`, acessível por **Ferramentas → Studio de lotes anterior**. Os cálculos dessa janela anterior são diferentes e não são convertidos automaticamente.
+O banco desta edição é `original-qt.sqlite3` na pasta de dados Qt do aplicativo (AppData no Windows). Faça backup com o programa fechado.
+
+Em **Ferramentas → Configurações**, você pode desligar a animação dos dígitos e o brilho das bordas. O conversor permite cadastrar moedas com uma taxa manual em unidades por real.
 
 ## Executar e testar
 

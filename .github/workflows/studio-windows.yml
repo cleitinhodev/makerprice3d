@@ -1,10 +1,11 @@
-name: Studio Windows preview
+name: Maker Price 3D · Release Windows
 on:
   push:
-    branches: [experiment/qt-studio]
+    branches: [main]
+    paths: ['makerprice/__init__.py', '.github/workflows/studio-windows.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
@@ -23,7 +24,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -v
       - name: Build portable Windows application
-        run: python -m PyInstaller --noconfirm --clean --windowed --onedir --name MakerPrice3D-Studio --icon assets/favicon.ico --add-data "LICENSE.txt;." main_qt.py
+        run: python -m PyInstaller --noconfirm --clean --windowed --onedir --exclude-module makerprice.domain --name MakerPrice3D-Studio --icon assets/favicon.ico --add-data "LICENSE.txt;." main_qt.py
       - name: Check packaged executable
         shell: pwsh
         run: |
@@ -35,9 +36,12 @@ jobs:
           Copy-Item STUDIO.md dist/MakerPrice3D-Studio/LEIA-ME.md
           Copy-Item LICENSE.txt dist/MakerPrice3D-Studio/LICENSE.txt
           Get-FileHash dist/MakerPrice3D-Studio/MakerPrice3D-Studio.exe -Algorithm SHA256 | Format-List | Out-File dist/MakerPrice3D-Studio/SHA256.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MakerPrice3D-Studio-Windows-x64
-          path: dist/MakerPrice3D-Studio/
-          retention-days: 30
-          if-no-files-found: error
+      - name: Publish Windows ZIP on GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = python -c "from makerprice import __version__; print(__version__)"
+          $archive = "MakerPrice3D-v$version-Windows-x64.zip"
+          Compress-Archive -Path dist/MakerPrice3D-Studio/* -DestinationPath $archive
+          gh release create "v$version" $archive --target "${{ github.sha }}" --title "Maker Price 3D $version" --notes-file RELEASE.md

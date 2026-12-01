@@ -5,7 +5,8 @@ from PySide6.QtCore import QUrl
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QFormLayout, QLineEdit, QComboBox, QHBoxLayout, QGridLayout
 from .classic import energy_usage
-from .ui import label, button
+from .theme import label, button
+from PySide6.QtWidgets import QListWidget
 
 
 class EnergyDialog(QDialog):
@@ -62,7 +63,7 @@ class EnergyDialog(QDialog):
 
 
 class CurrencyDialog(QDialog):
-    def __init__(self, value, owner):
+    def __init__(self, value, owner, endpoint='https://api.exchangerate-api.com/v4/latest/BRL'):
         super().__init__(owner)
         self.value = value
         self.setWindowTitle('Conversor de moedas')
@@ -80,18 +81,81 @@ class CurrencyDialog(QDialog):
             self.labels[code] = text
         box.addLayout(grid)
         box.addWidget(label('Consulta online somente ao abrir esta janela. Valores são indicativos; moedas ausentes no serviço ficam sem cotação.', 'muted', True))
+        box.addWidget(label('Moedas manuais', 'heading'))
+        self.settings = owner.settings
+        try:
+            self.manual = json.loads(self.settings.value('moedas/manuais', '{}'))
+        except (ValueError, TypeError):
+            self.manual = {}
+        self.manual_list = QListWidget()
+        self.manual_list.setMaximumHeight(95)
+        self.manual_list.currentRowChanged.connect(self.select_manual)
+        box.addWidget(self.manual_list)
+        form = QFormLayout()
+        self.code = QLineEdit()
+        self.code.setMaxLength(20)
+        self.rate = QLineEdit()
+        form.addRow('Nome ou sigla', self.code)
+        form.addRow('Unidades da moeda por R$ 1', self.rate)
+        box.addLayout(form)
+        actions = QHBoxLayout()
+        actions.addWidget(button('Adicionar / atualizar', self.save_manual))
+        actions.addWidget(button('Remover selecionada', self.remove_manual))
+        box.addLayout(actions)
+        self.feedback = label('', 'muted')
+        box.addWidget(self.feedback)
+        self.refresh_manual()
         self.manager = QNetworkAccessManager(self)
-        self.manager.finished.connect(self.finished)
-        request = QNetworkRequest(QUrl('https://api.exchangerate-api.com/v4/latest/BRL'))
+        request = QNetworkRequest(QUrl(endpoint))
         request.setTransferTimeout(8000)
         self.reply = self.manager.get(request)
+        self.reply.finished.connect(self.rates_ready)
 
-    def finished(self, reply):
+    def refresh_manual(self):
+        self.manual_list.clear()
+        for code, rate in self.manual.items():
+            amount = format(self.value * rate, ',.2f').translate(str.maketrans(',.', '.,'))
+            self.manual_list.addItem(f'{code}  {amount}')
+
+    def select_manual(self, index):
+        if 0 <= index < len(self.manual):
+            code = list(self.manual)[index]
+            self.code.setText(code)
+            self.rate.setText(str(self.manual[code]).replace('.', ','))
+
+    def persist_manual(self):
+        self.settings.setValue('moedas/manuais', json.dumps(self.manual))
+        self.refresh_manual()
+
+    def save_manual(self):
+        code = self.code.text().strip().upper()
+        try:
+            rate = float(self.rate.text().strip().replace(',', '.'))
+            if not code or not math.isfinite(rate) or rate <= 0 or not math.isfinite(rate*self.value):
+                raise ValueError
+        except ValueError:
+            self.feedback.setText('Informe um nome e uma cotação positiva.')
+            return
+        self.manual[code] = rate
+        self.persist_manual()
+        self.feedback.setText(f'{code} salva.')
+
+    def remove_manual(self):
+        index = self.manual_list.currentRow()
+        if index >= 0:
+            del self.manual[list(self.manual)[index]]
+            self.persist_manual()
+            self.code.clear()
+            self.rate.clear()
+            self.feedback.setText('Moeda removida.')
+
+    def rates_ready(self):
+        reply = self.reply
         try:
             if reply.error() != QNetworkReply.NoError:
                 raise ValueError('Não foi possível consultar. Confira sua conexão.')
             payload = json.loads(bytes(reply.readAll()))
-            rates = payload.get('rates', {})
+            rates = payload.get('rates', {}) if isinstance(payload, dict) else {}
             if not isinstance(rates, dict) or not rates:
                 raise ValueError('O serviço não retornou cotações válidas.')
             for code, widget in self.labels.items():

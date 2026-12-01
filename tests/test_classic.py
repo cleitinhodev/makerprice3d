@@ -90,7 +90,7 @@ class CompatibilityTests(unittest.TestCase):
         for case in range(200):
             q = ClassicQuote()
             for path, _, kind in FIELDS:
-                options = ['', '0', '1', '-1', '12,5', '12.5', 'abc', str(rng.randint(1,20000))]
+                options = ['', '0', '1', '-1', '12,5', '12.5', 'abc', str(rng.randint(1,25))]
                 put(q.data, path, rng.choice(options))
             q.data['lucro']['estado'] = rng.randint(0,100)
             q.data['despesas']['tabela'] = [expense_row('Luvas','EPI',rng.randint(0,8),str(rng.random()*10))]
@@ -115,9 +115,10 @@ class CompatibilityTests(unittest.TestCase):
             q.data['lucro']['estado'] = percent
             self.assert_matches_original(q)
         q.data['material']['custo_fixo'] = '20000'
-        self.assertEqual(calculate(q).price,9999.99)
+        self.assertEqual(calculate(q).price,39980)
+        q.data['material']['custo_fixo'] = '6000000000'
+        self.assertEqual(calculate(q).price,9_999_999_999.00)
         self.assertTrue(calculate(q).capped)
-        self.assert_matches_original(q)
 
     def test_expenses_quantity_rounding_and_zero(self):
         self.assertEqual(expense_row('x','y','3','1,335'), ['x','y','3','R$ 4.00'])
