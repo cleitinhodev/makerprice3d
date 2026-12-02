@@ -1,3 +1,4 @@
+from .i18n import tr
 from math import floor
 from PySide6.QtCore import Qt, QRectF, QVariantAnimation, QEasingCurve, QSize
 from PySide6.QtGui import QFont, QFontDatabase, QFontMetricsF, QPainter, QColor, QPen
@@ -36,7 +37,7 @@ class PriceDisplay(QWidget):
         self.animation.stop()
         self.start_digits = old.rjust(len(value))[-len(value):]
         self.target = value
-        self.setAccessibleName('Preço total ' + value)
+        self.setAccessibleName(tr('Preço total') + ' ' + value)
         if old and self.animated and value.startswith('R$'):
             self.advance(0.)
             self.animation.start()

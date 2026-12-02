@@ -2,11 +2,17 @@
 
 Calculadora de orçamentos para impressão 3D em **resina**. Reúna o consumo de material, o desgaste da impressora, o acabamento e o seu tempo de trabalho para descobrir quanto a peça custa e definir por quanto vendê-la. O painel recalcula o orçamento conforme você preenche os campos.
 
-**[Baixar a versão 2.0.4 para Windows 64 bits](https://github.com/cleitinhodev/makerprice3d/releases/download/v2.0.4/MakerPrice3D-v2.0.4-Windows-x64.zip)** · [Notas da versão](https://github.com/cleitinhodev/makerprice3d/releases/tag/v2.0.4)
+**[Baixar a versão 2.1.0 para Windows 64 bits](https://github.com/cleitinhodev/makerprice3d/releases/download/v2.1.0/MakerPrice3D-v2.1.0-Windows-x64.zip)** · [Notas da versão](https://github.com/cleitinhodev/makerprice3d/releases/tag/v2.1.0)
 
 Extraia **todo o ZIP** e abra `MakerPrice3D-Studio.exe` na pasta extraída. O pacote inclui o Python e o Qt.
 
 ![Painel da versão 2.0.2 com os custos de uma miniatura em resina, lucro de 30% e preço final de R$ 95,30](docs/imagens/2.0.2/orcamento.png)
+
+## Idioma do programa
+
+Na primeira abertura, o Maker Price 3D usa o idioma de exibição do sistema. Estão disponíveis português, inglês, espanhol, alemão, francês, chinês simplificado e japonês. Para outros idiomas, o programa abre em inglês.
+
+Use o seletor no topo para mudar de idioma durante a edição ou escolha **Sistema** para voltar à detecção automática. A escolha fica salva no computador. A interface, as dicas, o guia F1, a ordem de projeto em PDF e o resumo de custos em CSV acompanham o idioma. Os cálculos continuam em reais (R$), e os projetos editáveis em JSON e CSV podem ser reabertos em qualquer idioma.
 
 ## Fazer o primeiro orçamento
 

@@ -4,6 +4,7 @@ Reference: main at efb7ea396973b47fcdff0cbefc9132c605dc262f.
 Compatibility includes the original converters, rounding of expense rows,
 zero-division fallbacks, price ceiling, discount order and markup semantics.
 """
+from .i18n import tr
 from copy import deepcopy
 from dataclasses import dataclass, field
 import json
@@ -119,7 +120,7 @@ class ClassicQuote:
     def validate(self):
         def check_shape(value, expected, path=''):
             if not isinstance(value, dict) or set(value) != set(expected):
-                raise ValueError(f'Arquivo original incompleto ou inválido: {path or "raiz"}.')
+                raise ValueError(tr('Arquivo original incompleto ou inválido: {path}.').format(path=path or tr("raiz")))
             for key, child in expected.items():
                 if isinstance(child, dict):
                     check_shape(value[key], child, path + key + '.')
@@ -127,7 +128,7 @@ class ClassicQuote:
         for path, _, kind in FIELDS:
             raw = get(self.data, path)
             if not isinstance(raw, str) or len(raw) > 40:
-                raise ValueError(f'Valor inválido em {path}.')
+                raise ValueError(tr('Valor inválido em {path}.').format(path=path))
             # Original malformed-text fallbacks are preserved, but NaN/Inf and
             # extreme numeric input must not contaminate Qt geometry/JSON.
             try:
@@ -135,29 +136,29 @@ class ClassicQuote:
             except ValueError:
                 continue
             if not math.isfinite(value) or abs(value) > 1e12:
-                raise ValueError(f'Número fora do intervalo aceito em {path}.')
+                raise ValueError(tr('Número fora do intervalo aceito em {path}.').format(path=path))
         state = self.data['lucro']['estado']
         if type(state) is not int or not 0 <= state <= 100:
-            raise ValueError('Lucro deve ser um inteiro entre 0 e 100%.')
+            raise ValueError(tr('Lucro deve ser um inteiro entre 0 e 100%.'))
         table = self.data['despesas']['tabela']
         if not isinstance(table, list) or len(table) > 10000:
-            raise ValueError('Tabela de despesas inválida.')
+            raise ValueError(tr('Tabela de despesas inválida.'))
         for row in table:
             if not isinstance(row, (list, tuple)) or len(row) != 4:
-                raise ValueError('Cada despesa precisa de nome, tipo, quantidade e valor.')
+                raise ValueError(tr('Cada despesa precisa de nome, tipo, quantidade e valor.'))
             if any(not isinstance(x, (str, int, float)) or isinstance(x, bool) for x in row):
-                raise ValueError('Despesa com conteúdo inválido.')
+                raise ValueError(tr('Despesa com conteúdo inválido.'))
             if any(len(str(x)) > 1000 for x in row):
-                raise ValueError('Despesa com conteúdo muito longo.')
+                raise ValueError(tr('Despesa com conteúdo muito longo.'))
             try:
                 qty = int(row[2])
                 value = expense_value(row)
             except (ValueError, TypeError, OverflowError):
-                raise ValueError('Quantidade ou valor inválido na tabela de despesas.') from None
+                raise ValueError(tr('Quantidade ou valor inválido na tabela de despesas.')) from None
             if qty < 0 or qty > 1e9 or not math.isfinite(value) or abs(value) > 1e12:
-                raise ValueError('Despesa fora do intervalo aceito.')
+                raise ValueError(tr('Despesa fora do intervalo aceito.'))
         if any(not isinstance(v, str) or len(v) > 20000 for v in (self.title, self.client, self.notes)):
-            raise ValueError('Dados do projeto inválidos.')
+            raise ValueError(tr('Dados do projeto inválidos.'))
         return self
 
     def document(self):
@@ -169,19 +170,19 @@ class ClassicQuote:
     @classmethod
     def from_document(cls, raw):
         if not isinstance(raw, dict):
-            raise ValueError('Arquivo de orçamento inválido.')
+            raise ValueError(tr('Arquivo de orçamento inválido.'))
         if raw.get('schema_version') == 2:
-            raise ValueError('Este arquivo usa as fórmulas da preview de lotes. Use a preview de lotes para abrir esse formato.')
+            raise ValueError(tr('Este arquivo usa as fórmulas da preview de lotes. Use a preview de lotes para abrir esse formato.'))
         data = deepcopy(raw)
         meta = data.pop('_studio', {})
         if not isinstance(meta, dict) or (meta and meta.get('version') != 3):
-            raise ValueError('Versão de orçamento não suportada.')
+            raise ValueError(tr('Versão de orçamento não suportada.'))
         return cls(data, meta.get('title', 'Sem título'), meta.get('client', ''), meta.get('notes', '')).validate()
 
 
 def read_quote(path):
     if Path(path).stat().st_size > 2_000_000:
-        raise ValueError('Arquivo de orçamento muito grande.')
+        raise ValueError(tr('Arquivo de orçamento muito grande.'))
     with open(path, encoding='utf-8') as stream:
         data = json.load(stream)
     quote = ClassicQuote.from_document(data)
@@ -245,7 +246,7 @@ def calculate(q):
 def energy_usage(power, minutes, days, rate):
     values = [float(str(value).strip().replace(',', '.')) for value in (power, minutes, days, rate)]
     if any(not math.isfinite(v) or v < 0 or v > 1e12 for v in values):
-        raise ValueError('Preencha os quatro campos com números não negativos.')
+        raise ValueError(tr('Preencha os quatro campos com números não negativos.'))
     power, minutes, days, rate = values
     hours = minutes / 60
     daily = (power * hours) / 1000

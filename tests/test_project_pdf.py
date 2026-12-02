@@ -11,6 +11,7 @@ from PySide6.QtPdf import QPdfDocument
 from PySide6.QtWidgets import QApplication
 
 from makerprice.classic import ClassicQuote, FIELDS, calculate, expense_row, read_quote
+from makerprice.i18n import use_language
 from makerprice.project_pdf import order_html, write_project_pdf
 
 
@@ -18,6 +19,9 @@ class ProjectPdfTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        use_language('pt')
 
     def test_report_matches_fields_and_totals(self):
         quote = read_quote(Path(__file__).parent / 'fixtures/original_quote.json')

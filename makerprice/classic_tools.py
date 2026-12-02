@@ -1,6 +1,7 @@
 """Auxiliary Qt tools corresponding to the original energy/currency windows."""
 import json
 import math
+from .i18n import tr
 from PySide6.QtCore import QUrl
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QFormLayout, QLineEdit, QComboBox, QHBoxLayout, QGridLayout
@@ -14,7 +15,7 @@ class EnergyDialog(QDialog):
         super().__init__(owner)
         self.owner = owner
         self.result = None
-        self.setWindowTitle('Calculadora de consumo de energia')
+        self.setWindowTitle(tr('Calculadora de consumo de energia'))
         self.resize(450, 420)
         box = QVBoxLayout(self)
         box.addWidget(label('Consumo de energia', 'heading'))
@@ -25,15 +26,15 @@ class EnergyDialog(QDialog):
             edit.setMaxLength(40)
             edit.textChanged.connect(self.clear_result)
             self.edits.append(edit)
-            form.addRow(caption, edit)
+            form.addRow(tr(caption), edit)
         box.addLayout(form)
         box.addWidget(button('Calcular', self.compute, True))
         self.output = label('Preencha os quatro campos.', 'muted', True)
         box.addWidget(self.output)
         self.target = QComboBox()
-        self.target.addItems(['Impressão', 'Lixa / Retificadora', 'Lavagem / Cura UV', 'Pintura / Aerógrafo'])
+        self.target.addItems([tr(item) for item in ['Impressão', 'Lixa / Retificadora', 'Lavagem / Cura UV', 'Pintura / Aerógrafo']])
         self.period = QComboBox()
-        self.period.addItems(['Aplicar custo diário', 'Aplicar custo mensal'])
+        self.period.addItems([tr(item) for item in ['Aplicar custo diário', 'Aplicar custo mensal']])
         box.addWidget(self.target)
         row = QHBoxLayout()
         row.addWidget(self.period)
@@ -42,16 +43,16 @@ class EnergyDialog(QDialog):
 
     def clear_result(self):
         self.result = None
-        self.output.setText('Clique em Calcular para atualizar os resultados.')
+        self.output.setText(tr('Clique em Calcular para atualizar os resultados.'))
 
     def compute(self):
         try:
             self.result = energy_usage(*(edit.text() for edit in self.edits))
             monthly, month_cost, day_cost = self.result
-            self.output.setText(f'Consumo: {monthly:.2f} kWh\nCusto mensal: R$ {month_cost:.2f}\nCusto diário: R$ {day_cost:.2f}'.replace('.', ','))
+            self.output.setText(f"{tr('Consumo')}: {monthly:.2f} kWh\n{tr('Custo mensal')}: R$ {month_cost:.2f}\n{tr('Custo diário')}: R$ {day_cost:.2f}".replace('.', ','))
         except (ValueError, OverflowError):
             self.result = None
-            self.output.setText('Preencha todos os campos corretamente, com números não negativos.')
+            self.output.setText(tr('Preencha todos os campos corretamente, com números não negativos.'))
 
     def apply(self):
         self.compute()
@@ -66,11 +67,11 @@ class CurrencyDialog(QDialog):
     def __init__(self, value, owner, endpoint='https://api.exchangerate-api.com/v4/latest/BRL'):
         super().__init__(owner)
         self.value = value
-        self.setWindowTitle('Conversor de moedas')
+        self.setWindowTitle(tr('Conversor de moedas'))
         self.resize(420, 390)
         box = QVBoxLayout(self)
         box.addWidget(label('Cotações', 'heading'))
-        box.addWidget(label(f'Valor base: R$ {value:.2f}'.replace('.', ',')))
+        box.addWidget(label(f"{tr('Valor base')}: R$ {value:.2f}".replace('.', ',')))
         self.status = label('Consultando cotações…', 'muted', True)
         box.addWidget(self.status)
         self.labels = {}
@@ -95,8 +96,8 @@ class CurrencyDialog(QDialog):
         self.code = QLineEdit()
         self.code.setMaxLength(20)
         self.rate = QLineEdit()
-        form.addRow('Nome ou sigla', self.code)
-        form.addRow('Unidades da moeda por R$ 1', self.rate)
+        form.addRow(tr('Nome ou sigla'), self.code)
+        form.addRow(tr('Unidades da moeda por R$ 1'), self.rate)
         box.addLayout(form)
         actions = QHBoxLayout()
         actions.addWidget(button('Adicionar / atualizar', self.save_manual))
@@ -134,11 +135,11 @@ class CurrencyDialog(QDialog):
             if not code or not math.isfinite(rate) or rate <= 0 or not math.isfinite(rate*self.value):
                 raise ValueError
         except ValueError:
-            self.feedback.setText('Informe um nome e uma cotação positiva.')
+            self.feedback.setText(tr('Informe um nome e uma cotação positiva.'))
             return
         self.manual[code] = rate
         self.persist_manual()
-        self.feedback.setText(f'{code} salva.')
+        self.feedback.setText(tr('{code} salva.').format(code=code))
 
     def remove_manual(self):
         index = self.manual_list.currentRow()
@@ -147,17 +148,17 @@ class CurrencyDialog(QDialog):
             self.persist_manual()
             self.code.clear()
             self.rate.clear()
-            self.feedback.setText('Moeda removida.')
+            self.feedback.setText(tr('Moeda removida.'))
 
     def rates_ready(self):
         reply = self.reply
         try:
             if reply.error() != QNetworkReply.NoError:
-                raise ValueError('Não foi possível consultar. Confira sua conexão.')
+                raise ValueError(tr('Não foi possível consultar. Confira sua conexão.'))
             payload = json.loads(bytes(reply.readAll()))
             rates = payload.get('rates', {}) if isinstance(payload, dict) else {}
             if not isinstance(rates, dict) or not rates:
-                raise ValueError('O serviço não retornou cotações válidas.')
+                raise ValueError(tr('O serviço não retornou cotações válidas.'))
             for code, widget in self.labels.items():
                 try:
                     rate = float(rates[code])
@@ -166,7 +167,7 @@ class CurrencyDialog(QDialog):
                     widget.setText(code + ': ' + (f'{converted:.0f}' if code == 'JPY' else f'{converted:.2f}').replace('.', ','))
                 except (KeyError, TypeError, ValueError):
                     continue
-            self.status.setText('Cotações recebidas do serviço. Data: ' + str(payload.get('date', 'não informada')))
+            self.status.setText(tr('Cotações recebidas do serviço. Data: {date}').format(date=payload.get('date', tr('não informada'))))
         except (ValueError, TypeError) as exc:
             self.status.setText(str(exc))
         finally:

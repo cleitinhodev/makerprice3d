@@ -1,4 +1,5 @@
 """Field descriptions and the in-app pricing guide."""
+from .i18n import tr
 from html import escape
 
 from .classic import FIELDS
@@ -68,7 +69,7 @@ SECTIONS = [
 
 def section_html(index):
     title, prefix, formula, explanation = SECTIONS[index]
-    fields = ''.join(f'<p><b>{escape(label)}</b><br>{escape(FIELD_TIPS[path])}</p>'
+    fields = ''.join(f'<p><b>{escape(tr(label))}</b><br>{escape(tr(FIELD_TIPS[path]))}</p>'
                      for path, label, _ in FIELDS if prefix and path.startswith(prefix + '.'))
-    calculation = f'<h3>Cálculo</h3><p style="color:#80e6ce">{formula}</p>' if formula else ''
-    return f'<h2>{escape(title)}</h2>{fields}{calculation}<p>{escape(explanation)}</p>'
+    calculation = f'<h3>{tr("Cálculo")}</h3><p style="color:#80e6ce">{tr(formula)}</p>' if formula else ''
+    return f'<h2>{escape(tr(title))}</h2>{fields}{calculation}<p>{escape(tr(explanation))}</p>'

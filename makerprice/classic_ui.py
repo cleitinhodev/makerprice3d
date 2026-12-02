@@ -15,6 +15,8 @@ from .classic import (ClassicQuote, FIELDS, CATEGORY_COLORS, get, put, calculate
                       read_quote, expense_row, expense_value, convert, energy_usage, money)
 from .storage import Library, write_document
 from .project_pdf import write_project_pdf
+from .i18n import tr
+from .language_menu import activate, language_picker
 from .guide import FIELD_TIPS
 from .info import AboutDialog, HelpDialog
 from .theme import label, button, DASH_STYLE
@@ -84,9 +86,6 @@ class MainWindow(QMainWindow):
         self.dirty = False
         self.identity = None
         self.notes = ''
-        self.fields = {}
-        self.subtotals = {}
-        self.panels = {}
         self.expenses = []
         self.settings = QSettings(str(self.data_dir / 'preferencias.ini'), QSettings.IniFormat)
         self.filename = ''
@@ -104,6 +103,20 @@ QMenu::item:selected { background: #324b60; }
         self.setMinimumSize(1120, 680)
         screen = QApplication.primaryScreen().availableGeometry()
         self.resize(min(1440, max(1120, screen.width()-40)), min(800, max(680, screen.height()-50)))
+        self.preference = self.settings.value('language', 'system')
+        self.language = activate(self.preference)
+        for shortcut, fn in [('F1', self.show_help), ('Ctrl+S', self.export_json), ('Ctrl+N', self.new), ('Ctrl+O', self.open_file), ('Ctrl+Shift+S', self.export_json)]:
+            action = QAction(self)
+            action.setShortcut(QKeySequence(shortcut))
+            action.triggered.connect(fn)
+            self.addAction(action)
+        self.build_dashboard()
+        self.load_quote(ClassicQuote(title=tr('Sem título')), automatic_title=True)
+
+    def build_dashboard(self):
+        self.fields = {}
+        self.subtotals = {}
+        self.panels = {}
         root = QWidget()
         root.setObjectName('root')
         self.setCentralWidget(root)
@@ -124,7 +137,7 @@ QMenu::item:selected { background: #324b60; }
         export = button('Exportar ▾', lambda: None, True)
         menu = QMenu(export)
         for title, fn in [('Projeto editável (JSON)', self.export_json), ('Projeto editável (CSV)', self.export_project_csv), ('Resumo de custos (CSV)', self.export_csv), ('Ordem de projeto (PDF)', self.export_pdf)]:
-            menu.addAction(title, fn)
+            menu.addAction(tr(title), fn)
         export.setMenu(menu)
         toolbar.addWidget(export)
         tools = button('Ferramentas ▾', lambda: None)
@@ -132,26 +145,29 @@ QMenu::item:selected { background: #324b60; }
         for title, fn in [('Consumo de energia', self.show_energy), ('Conversor de moedas', self.show_currency),
                           ('Observações da proposta', self.edit_notes),
                           ('Ajuda', self.show_help)]:
-            menu.addAction(title, fn)
-        preferences = menu.addMenu('Configurações')
+            menu.addAction(tr(title), fn)
+        preferences = menu.addMenu(tr('Configurações'))
         for key, title in [('roleta', 'Animar dígitos do total'), ('grafico', 'Animar gráfico de custos'), ('neon', 'Brilho neon das bordas')]:
-            action = preferences.addAction(title)
+            action = preferences.addAction(tr(title))
             action.setCheckable(True)
             action.setChecked(self.settings.value(key, True, type=bool))
             action.toggled.connect(lambda enabled, k=key: self.set_effect(k, enabled))
         tools.setMenu(menu)
         toolbar.addWidget(tools)
         about = button('♥', self.show_about)
-        about.setToolTip('Sobre o Maker Price 3D')
-        about.setAccessibleName('Sobre o Maker Price 3D')
+        about.setToolTip(tr('Sobre o Maker Price 3D'))
+        about.setAccessibleName(tr('Sobre o Maker Price 3D'))
         about.setCursor(Qt.PointingHandCursor)
         about.setStyleSheet("QPushButton {color:#ff85b7; font-size:17px; padding:3px 9px;} QPushButton:hover {background:#543047;}")
         toolbar.addWidget(about)
+        self.language_picker = language_picker(self.preference, self.change_language)
+        toolbar.addWidget(self.language_picker)
         self.help_dialog = None
         self.about_dialog = None
         outer.addLayout(toolbar)
         identity = QHBoxLayout()
         self.project_name = QLineEdit()
+        self.project_name.textChanged.connect(self.title_edited)
         self.client = QLineEdit()
         for title, widget in [('Projeto', self.project_name), ('Cliente', self.client)]:
             widget.setMaxLength(300)
@@ -201,13 +217,39 @@ QMenu::item:selected { background: #324b60; }
         right.setStretch(2, 1)
         outer.addLayout(content, 1)
         self.build_library()
-        for shortcut, fn in [('F1', self.show_help), ('Ctrl+S', self.export_json), ('Ctrl+N', self.new), ('Ctrl+O', self.open_file), ('Ctrl+Shift+S', self.export_json)]:
-            action = QAction(self)
-            action.setShortcut(QKeySequence(shortcut))
-            action.triggered.connect(fn)
-            self.addAction(action)
-        self.load_quote(ClassicQuote())
-        self.statusBar().showMessage('Ctrl+S exporta o projeto · Ctrl+O importa JSON ou CSV')
+        self.statusBar().showMessage(tr('Ctrl+S exporta o projeto · Ctrl+O importa JSON ou CSV'))
+
+    def change_language(self, preference):
+        if preference == self.preference:
+            return
+        quote = self.current()
+        dirty = self.dirty
+        topic = self.help_dialog.topics.currentRow() if self.help_dialog and self.help_dialog.isVisible() else None
+        about_visible = self.about_dialog and self.about_dialog.isVisible()
+        library_visible = self.library_dialog.isVisible()
+        search = self.search.text()
+        for dialog in (self.library_dialog, self.help_dialog, self.about_dialog):
+            if dialog:
+                dialog.close()
+                dialog.deleteLater()
+        self.preference = preference
+        self.language = activate(preference)
+        self.settings.setValue('language', preference)
+        self.loading = True
+        self.build_dashboard()
+        if self.automatic_title and self.identity is None and not self.filename:
+            quote.title = tr('Sem título')
+        self.display_quote(quote, self.identity, self.filename)
+        self.dirty = dirty
+        self.update_title()
+        self.search.setText(search)
+        if library_visible:
+            self.show_library()
+        if topic is not None:
+            self.show_help()
+            self.help_dialog.topics.setCurrentRow(topic)
+        if about_visible:
+            self.show_about()
 
     def panel(self, parent, name, title=None, color=None, subtotal=True):
         color = color or CATEGORY_COLORS.get(name, '#ff4c9d')
@@ -247,7 +289,7 @@ QMenu::item:selected { background: #324b60; }
             edit.setMinimumWidth(45)
             edit.setPlaceholderText('—')
             edit.setAlignment(Qt.AlignRight)
-            tip = FIELD_TIPS[path]
+            tip = tr(FIELD_TIPS[path])
             edit.setToolTip(tip)
             caption.setToolTip(tip)
             edit.textChanged.connect(self.changed)
@@ -278,7 +320,7 @@ QMenu::item:selected { background: #324b60; }
     def build_expenses(self, parent):
         box = self.panel(parent, 'Despesas')
         self.expense_table = QTableWidget(0, 4)
-        self.expense_table.setHorizontalHeaderLabels(['Nome', 'Tipo', 'Qtd', 'Valor'])
+        self.expense_table.setHorizontalHeaderLabels([tr(item) for item in ['Nome', 'Tipo', 'Qtd', 'Valor']])
         self.configure_table(self.expense_table)
         self.expense_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
         self.expense_table.setMinimumHeight(145)
@@ -312,7 +354,7 @@ QMenu::item:selected { background: #324b60; }
         legend = QGridLayout()
         legend.setSpacing(2)
         for i, (name, color) in enumerate(CATEGORY_COLORS.items()):
-            item = label('● ' + ('Trabalho' if name == 'Mão de obra' else name))
+            item = label('● ' + tr('Trabalho' if name == 'Mão de obra' else name))
             item.setStyleSheet(f'color: {color}; font-size: 10px;')
             legend.addWidget(item, i//5, i%5)
         box.addLayout(legend)
@@ -329,7 +371,7 @@ QMenu::item:selected { background: #324b60; }
         self.warning = label('', 'muted', True)
         self.warning.setStyleSheet('font-size: 10px; color: #d8b179;')
         box.addWidget(self.warning)
-        self.slider.setToolTip('Percentual de lucro aplicado sobre o custo.')
+        self.slider.setToolTip(tr('Percentual de lucro aplicado sobre o custo.'))
         box.addWidget(button('Exportar ordem de projeto PDF', self.export_pdf, True))
 
     @staticmethod
@@ -350,9 +392,13 @@ QMenu::item:selected { background: #324b60; }
         q.data['lucro']['estado'] = self.markup.value()
         return q
 
-    def load_quote(self, quote, identity=None, filename=''):
+    def load_quote(self, quote, identity=None, filename='', automatic_title=False):
         quote.validate()
         calculate(quote)
+        self.automatic_title = automatic_title
+        self.display_quote(quote, identity, filename)
+
+    def display_quote(self, quote, identity, filename):
         self.loading = True
         self.filename = filename
         self.project_name.setText(quote.title)
@@ -381,11 +427,15 @@ QMenu::item:selected { background: #324b60; }
         self.update_title()
         self.recalculate()
 
+    def title_edited(self):
+        if not self.loading:
+            self.automatic_title = False
+
     def update_title(self):
-        caption = self.filename or self.project_name.text().strip() or "Sem título"
+        caption = self.filename or self.project_name.text().strip() or tr('Sem título')
         self.file_caption.setText(caption)
         self.file_caption.setToolTip(caption)
-        self.setWindowTitle(('● ' if self.dirty else '') + 'Maker Price 3D — ' + self.project_name.text())
+        self.setWindowTitle(('● ' if self.dirty else '') + 'Maker Price 3D — ' + (self.project_name.text() or tr('Sem título')))
 
     def recalculate(self):
         try:
@@ -404,11 +454,11 @@ QMenu::item:selected { background: #324b60; }
             self.subtotals[category].setText(money(value))
         self.total_cost.setText(money(r.cost))
         self.total_profit.setText(money(r.profit))
-        self.suggestion.setText(r.suggestion)
+        self.suggestion.setText(tr(r.suggestion))
         self.suggestion.setStyleSheet(f'font-size: 15px; font-weight: 700; color: {r.suggestion_color};')
         self.price_label.setText(money(r.price))
         self.bar.set_values([max(0, value) for value in r.categories.values()] + [r.profit])
-        self.warning.setText('Limite de R$ 9.999.999.999,00 atingido.' if r.capped else '')
+        self.warning.setText(tr('Limite de R$ 9.999.999.999,00 atingido.') if r.capped else '')
         self.warning.setVisible(r.capped)
 
     def refresh_expenses(self):
@@ -433,13 +483,13 @@ QMenu::item:selected { background: #324b60; }
         if editing and index < 0:
             return
         dialog = QDialog(self)
-        dialog.setWindowTitle('Editar despesa' if editing else 'Adicionar despesa')
+        dialog.setWindowTitle(tr('Editar despesa') if editing else tr('Adicionar despesa'))
         form = QFormLayout(dialog)
         edits = []
         for title in ('Nome', 'Tipo', 'Quantidade', 'Valor unitário (R$)'):
             edit = QLineEdit()
             edit.setMaxLength(200 if len(edits)<2 else 40)
-            form.addRow(title, edit)
+            form.addRow(tr(title), edit)
             edits.append(edit)
         if editing:
             name, kind, qty, total = self.expenses[index]
@@ -469,13 +519,13 @@ QMenu::item:selected { background: #324b60; }
             self.changed()
 
     def clear_expenses(self):
-        if self.expenses and QMessageBox.question(self, 'Limpar despesas', 'Remover todas as despesas deste orçamento?') == QMessageBox.Yes:
+        if self.expenses and QMessageBox.question(self, tr('Limpar despesas'), tr('Remover todas as despesas deste orçamento?')) == QMessageBox.Yes:
             self.expenses = []
             self.refresh_expenses()
             self.changed()
 
     def failure(self, exc):
-        QMessageBox.warning(self, 'Não foi possível concluir', str(exc))
+        QMessageBox.warning(self, tr('Não foi possível concluir'), str(exc))
 
     def save(self):
         try:
@@ -485,7 +535,7 @@ QMenu::item:selected { background: #324b60; }
             self.dirty = False
             self.update_title()
             self.refresh_history()
-            self.statusBar().showMessage('Orçamento salvo na biblioteca.', 5000)
+            self.statusBar().showMessage(tr('Orçamento salvo na biblioteca.'), 5000)
             return True
         except Exception as exc:
             self.failure(exc)
@@ -493,12 +543,12 @@ QMenu::item:selected { background: #324b60; }
 
     def confirm_replace(self):
         if not self.dirty: return True
-        answer = QMessageBox.question(self, 'Salvar alterações?', 'Deseja exportar o projeto em JSON antes de continuar?',
+        answer = QMessageBox.question(self, tr('Salvar alterações?'), tr('Deseja exportar o projeto em JSON antes de continuar?'),
                                       QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
         return self.export_json() if answer == QMessageBox.Save else answer == QMessageBox.Discard
 
     def new(self):
-        if self.confirm_replace(): self.load_quote(ClassicQuote())
+        if self.confirm_replace(): self.load_quote(ClassicQuote(title=tr('Sem título')), automatic_title=True)
 
     def import_path(self, path):
         # Fully parse and calculate before asking to replace or touching any field.
@@ -512,7 +562,7 @@ QMenu::item:selected { background: #324b60; }
         return False
 
     def open_file(self):
-        path, _ = QFileDialog.getOpenFileName(self, 'Importar projeto', '', 'Projetos (*.json *.csv);;JSON (*.json);;CSV de projeto (*.csv)')
+        path, _ = QFileDialog.getOpenFileName(self, tr('Importar projeto'), '', tr('Projetos (*.json *.csv);;JSON (*.json);;CSV de projeto (*.csv)'), options=QFileDialog.DontUseNativeDialog)
         if path:
             try: self.import_path(path)
             except Exception as exc: self.failure(exc)
@@ -527,15 +577,15 @@ QMenu::item:selected { background: #324b60; }
         try:
             quote = self.current()
             calculate(quote)
-            name = (Path(self.filename).stem if self.filename else 'orcamento') + '.' + extension
-            path, _ = QFileDialog.getSaveFileName(self, 'Exportar projeto', name, f'{extension.upper()} (*.{extension})')
+            name = (Path(self.filename).stem if self.filename else tr('orcamento')) + '.' + extension
+            path, _ = QFileDialog.getSaveFileName(self, tr('Exportar projeto'), name, f'{extension.upper()} (*.{extension})', options=QFileDialog.DontUseNativeDialog)
             if not path:
                 return False
             writer(path, quote)
             self.filename = Path(path).name
             self.dirty = False
             self.update_title()
-            self.statusBar().showMessage(f'Projeto exportado em {self.filename}', 5000)
+            self.statusBar().showMessage(tr('Projeto exportado em {file}').format(file=self.filename), 5000)
             return True
         except Exception as exc:
             self.failure(exc)
@@ -543,15 +593,15 @@ QMenu::item:selected { background: #324b60; }
 
     def build_library(self):
         self.library_dialog = QDialog(self)
-        self.library_dialog.setWindowTitle('Biblioteca — cálculos originais')
+        self.library_dialog.setWindowTitle(tr('Biblioteca — cálculos originais'))
         self.library_dialog.resize(800, 500)
         box = QVBoxLayout(self.library_dialog)
         self.search = QLineEdit()
-        self.search.setPlaceholderText('Buscar projeto ou cliente…')
+        self.search.setPlaceholderText(tr('Buscar projeto ou cliente…'))
         self.search.textChanged.connect(self.refresh_history)
         box.addWidget(self.search)
         self.history = QTableWidget(0, 3)
-        self.history.setHorizontalHeaderLabels(['Projeto', 'Cliente', 'Atualização'])
+        self.history.setHorizontalHeaderLabels([tr(item) for item in ['Projeto', 'Cliente', 'Atualização']])
         self.configure_table(self.history)
         self.history.doubleClicked.connect(lambda: self.open_history(False))
         box.addWidget(self.history)
@@ -580,7 +630,7 @@ QMenu::item:selected { background: #324b60; }
             identity = self.history_rows[row][0]
             quote = self.library.get(identity)
             if self.confirm_replace():
-                if duplicate: quote.title += ' — cópia'
+                if duplicate: quote.title += tr(' — cópia')
                 self.load_quote(quote, None if duplicate else identity)
                 self.dirty = duplicate
                 self.update_title()
@@ -589,7 +639,7 @@ QMenu::item:selected { background: #324b60; }
 
     def edit_notes(self):
         dialog = QDialog(self)
-        dialog.setWindowTitle('Observações da proposta')
+        dialog.setWindowTitle(tr('Observações da proposta'))
         dialog.resize(550, 300)
         box = QVBoxLayout(dialog)
         edit = QTextEdit()
@@ -605,11 +655,11 @@ QMenu::item:selected { background: #324b60; }
 
     def show_profiles(self):
         dialog = QDialog(self)
-        dialog.setWindowTitle('Perfis de custos')
+        dialog.setWindowTitle(tr('Perfis de custos'))
         dialog.resize(480, 200)
         box = QVBoxLayout(dialog)
         group = QComboBox()
-        group.addItems(['Material', 'Impressora / desgaste', 'Acabamento'])
+        group.addItems([tr(item) for item in ['Material', 'Impressora / desgaste', 'Acabamento']])
         saved = QComboBox()
         box.addWidget(group)
         box.addWidget(saved)
@@ -622,11 +672,11 @@ QMenu::item:selected { background: #324b60; }
                 saved.addItem(name, payload)
         group.currentIndexChanged.connect(refresh)
         def save_profile():
-            name, ok = QInputDialog.getText(dialog, 'Salvar perfil', 'Nome:')
+            name, ok = QInputDialog.getText(dialog, tr('Salvar perfil'), tr('Nome:'))
             if not ok or not name.strip(): return
             kind = 'original-'+str(group.currentIndex())
             if any(n == name.strip() for n, _ in self.library.profiles(kind)):
-                if QMessageBox.question(dialog, 'Substituir perfil', 'Já existe um perfil com esse nome. Substituir?') != QMessageBox.Yes: return
+                if QMessageBox.question(dialog, tr('Substituir perfil'), tr('Já existe um perfil com esse nome. Substituir?')) != QMessageBox.Yes: return
             try:
                 self.current().validate()
                 payload = {key: self.fields[key].text() for key in keys[group.currentIndex()]}
@@ -655,13 +705,13 @@ QMenu::item:selected { background: #324b60; }
     def export_csv(self):
         try:
             r = calculate(self.current())
-            path, _ = QFileDialog.getSaveFileName(self, 'Exportar custos', 'custos.csv', 'CSV (*.csv)')
+            path, _ = QFileDialog.getSaveFileName(self, tr('Exportar custos'), tr('custos.csv'), 'CSV (*.csv)', options=QFileDialog.DontUseNativeDialog)
             if path:
                 with open(path, 'w', encoding='utf-8-sig', newline='') as stream:
                     writer = csv.writer(stream, delimiter=';')
-                    writer.writerow(['Categoria', 'Valor (R$)'])
+                    writer.writerow([tr(item) for item in ['Categoria', 'Valor (R$)']])
                     for key, value in [*r.categories.items(), ('Total gasto', r.cost), ('Lucro', r.profit), ('Preço final', r.price)]:
-                        writer.writerow([key, f'{value:,.2f}'.translate(str.maketrans(',.', '.,'))])
+                        writer.writerow([tr(key), f'{value:,.2f}'.translate(str.maketrans(',.', '.,'))])
         except Exception as exc: self.failure(exc)
 
     def write_pdf(self, path):
@@ -670,7 +720,7 @@ QMenu::item:selected { background: #324b60; }
     def export_pdf(self):
         try:
             calculate(self.current())
-            path, _ = QFileDialog.getSaveFileName(self, 'Exportar ordem de projeto PDF', 'ordem-de-projeto.pdf', 'PDF (*.pdf)')
+            path, _ = QFileDialog.getSaveFileName(self, tr('Exportar ordem de projeto PDF'), tr('ordem-de-projeto.pdf'), 'PDF (*.pdf)', options=QFileDialog.DontUseNativeDialog)
             if path: self.write_pdf(path)
         except Exception as exc: self.failure(exc)
 

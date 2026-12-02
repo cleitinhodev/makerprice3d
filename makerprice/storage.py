@@ -1,6 +1,7 @@
 """Local SQLite library and atomic JSON documents; no cloud or network dependency."""
 import json
 import os
+from .i18n import tr
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -31,7 +32,7 @@ def write_text_atomic(path, data):
 def read_document(path):
     from .domain import Quote
     if Path(path).stat().st_size > 2_000_000:
-        raise ValueError('O arquivo é muito grande para um orçamento.')
+        raise ValueError(tr('O arquivo é muito grande para um orçamento.'))
     with open(path, encoding='utf-8') as stream:
         return Quote.from_document(json.load(stream))
 
@@ -64,7 +65,7 @@ class Library:
     def get(self, identity):
         row = self.db.execute('SELECT payload FROM quotes WHERE id=?', (identity,)).fetchone()
         if not row:
-            raise ValueError('Orçamento não encontrado.')
+            raise ValueError(tr('Orçamento não encontrado.'))
         return self.loader(json.loads(row[0]))
 
     def profiles(self, kind):

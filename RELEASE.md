@@ -1,9 +1,7 @@
-## Maker Price 3D 2.0.4 para Windows
+## Maker Price 3D 2.1.0 para Windows
 
-A ordem de projeto em PDF agora usa texto escuro sobre fundo claro em todas as tabelas, inclusive quando o Windows está em modo escuro. Reduzimos o espaço entre as linhas e removemos a quebra obrigatória antes da memória de cálculo. As fórmulas continuam logo após as observações, aproveitando o espaço disponível na página.
+O seletor no topo permite alternar entre **português, inglês, espanhol, alemão, francês, chinês simplificado e japonês** com o orçamento aberto. A opção **Sistema** acompanha o idioma de exibição do computador e usa inglês quando ele não estiver disponível. A preferência fica salva para a próxima abertura.
 
-Para gerar um novo documento, abra o projeto e use **Exportar → Ordem de projeto (PDF)**.
+A tradução inclui os campos e suas dicas, menus, biblioteca, perfis, ferramentas, ajuda, avisos, ordem de projeto em PDF e resumo de custos em CSV. Os textos digitados pelo usuário são mantidos. A moeda-base continua sendo o real (R$).
 
-[Ver um PDF de exemplo](https://github.com/cleitinhodev/makerprice3d/blob/v2.0.4/docs/exemplos/ordem-de-projeto.pdf)
-
-Baixe **MakerPrice3D-v2.0.4-Windows-x64.zip**, extraia todo o conteúdo e abra **MakerPrice3D-Studio.exe**.
+Baixe **MakerPrice3D-v2.1.0-Windows-x64.zip**, extraia todo o conteúdo e abra **MakerPrice3D-Studio.exe**.

@@ -1,4 +1,5 @@
 from PySide6.QtWidgets import QLabel, QPushButton
+from .i18n import tr
 
 STYLE = '''
 QWidget { color: #dfe8f4; font-family: "Segoe UI", "DejaVu Sans"; font-size: 13px; }
@@ -40,7 +41,7 @@ QScrollBar::handle:vertical { background: #43566f; min-height: 25px; border-radi
 
 
 def label(text, kind=None, wrap=False):
-    widget = QLabel(text)
+    widget = QLabel(tr(text))
     if kind:
         widget.setObjectName(kind)
     widget.setWordWrap(wrap)
@@ -48,7 +49,7 @@ def label(text, kind=None, wrap=False):
 
 
 def button(text, callback, primary=False):
-    widget = QPushButton(text)
+    widget = QPushButton(tr(text))
     if primary:
         widget.setObjectName('primary')
     widget.clicked.connect(callback)

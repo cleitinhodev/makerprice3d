@@ -26,8 +26,14 @@ def main():
             window.show_about()
             assert not window.about_dialog.windowIcon().pixmap(88, 88).isNull()
             window.about_dialog.close()
-            window.show_help()
-            assert 'resina' in window.help_dialog.article.toPlainText().lower()
+            from makerprice.i18n import LANGUAGES, tr
+            for code in LANGUAGES:
+                window.change_language(code)
+                window.show_help()
+                assert tr('Resina 1 kg (R$)') in window.help_dialog.article.toPlainText()
+                assert window.fields['material.resina'].toolTip()
+                if code != 'en':
+                    assert not app._qt_language.isEmpty(), code
             window.help_dialog.close()
             from PySide6.QtCore import QEventLoop, QTimer
             from makerprice.classic_tools import CurrencyDialog
